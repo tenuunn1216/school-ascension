@@ -1,0 +1,38 @@
+/** Keyboard, mouse, touch and controller become one Input record per frame. */
+import { emptyInput } from './net/session.ts';
+import type { Input } from './sim/types.ts';
+import type { View } from './net/view.ts';
+import type { WorldScene } from './render/scene.ts';
+import { settings } from './save.ts';
+import { Targeting } from './targeting.ts';
+export type Action = 'up' | 'down' | 'left' | 'right' | 'basic' | 'q' | 'e' | 'r' | 'dodge' | 'run' | 'interact' | 'lock' | 'next' | 'item1' | 'item2' | 'item3' | 'bag' | 'map' | 'journal';
+export const KEYS: Record<Action, [string, string]> = { up: ['Move up', 'KeyW'], down: ['Move down', 'KeyS'], left: ['Move left', 'KeyA'], right: ['Move right', 'KeyD'], basic: ['Attack (or left click)', 'KeyJ'], q: ['Skill 1', 'KeyQ'], e: ['Skill 2', 'KeyE'], r: ['Ultimate', 'KeyR'], dodge: ['Dodge', 'Space'], run: ['Sprint', 'ShiftLeft'], interact: ['Talk, open, help', 'KeyF'], lock: ['Lock-on on or off', 'KeyT'], next: ['Next target (student page outside fights)', 'Tab'], item1: ['Herbal tea', 'KeyZ'], item2: ['Aaruul', 'KeyX'], item3: ['Incense', 'KeyC'], bag: ['Bag', 'KeyI'], map: ['Map', 'KeyM'], journal: ['Journal', 'KeyL'] };
+export const keyOf = (a: Action) => settings.keys[a] ?? KEYS[a][1];
+export const keyName = (c: string) => c.replace(/^Key|^Digit|Left$|Right$/g, '').replace('Space', 'Space').replace('Arrow', '') || c;
+const actionOf = (code: string) => (Object.keys(KEYS) as Action[]).find((a) => keyOf(a) === code);
+const ARROWS: Record<string, Action> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', ShiftRight: 'run' };
+const DIR: Partial<Record<Action, [number, number]>> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }, TAPS = new Set<Action>(['q', 'e', 'r', 'dodge']);
+export class Controls {
+  held = new Set<Action>(); mouse: [number, number] = [0, 0]; mouseDown = false; mouseAt = -1e9; tap = new Set<string>(); stick: [number, number] = [0, 0]; touchHold = new Set<string>(); blocked: () => boolean = () => false; onKey: (code: string, key: string, action?: Action) => boolean = () => false; onTouch: () => void = () => {}; aim: [number, number] = [0, 1]; interactTap = false; tg = new Targeting(); clicked?: [number, number]; pad = { btn: [] as boolean[], move: [0, 0] as [number, number], aim: [0, 0] as [number, number], on: false, rep: 0 };
+  constructor(game: HTMLElement) {
+    addEventListener('keydown', (e) => { const t = e.target as HTMLElement; if (t?.matches?.('input[type=text], textarea')) { if (e.code === 'Escape') t.blur(); return; } if (e.metaKey || e.ctrlKey || e.altKey) return; const a = ARROWS[e.code] ?? actionOf(e.code), own = e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow'); if (e.repeat) { if (own && !this.blocked()) e.preventDefault(); return; } if (this.onKey(e.code, e.key, a)) { e.preventDefault(); return; } if (this.blocked()) return; if (own) e.preventDefault(); if (!a) return; this.held.add(a); if (TAPS.has(a)) this.tap.add(a); if (a === 'interact') this.interactTap = true; });
+    addEventListener('keyup', (e) => { const a = ARROWS[e.code] ?? actionOf(e.code); if (a) this.held.delete(a); }); addEventListener('blur', () => this.release()); addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { this.mouse = [e.clientX, e.clientY]; this.mouseAt = performance.now(); } }); game.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { this.onTouch(); this.clicked = [e.clientX, e.clientY]; return; } if (e.button === 0 && !this.blocked()) { this.mouseDown = true; this.mouse = this.clicked = [e.clientX, e.clientY]; this.mouseAt = performance.now(); } }); addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') this.mouseDown = false; });
+  }
+  release() { this.held.clear(); this.mouseDown = false; this.tap.clear(); this.touchHold.clear(); this.stick = [0, 0]; this.pad.move = [0, 0]; }
+  /** Standard controller: sticks move and aim, A dodge, B talk, X attack, Y ultimate, shoulders are skills, left trigger next target. In windows the directions move the selection and A presses it. */
+  pollPad(answer: (i: number) => void) {
+    const p = [...(navigator.getGamepads?.() ?? [])].find((g) => g?.connected), P = this.pad; P.on = !!p; if (!p) return; const was = P.btn, now = p.buttons.map((b) => b.pressed || b.value > 0.5), hit = (i: number) => !!now[i] && !was[i], dz = (x = 0, y = 0): [number, number] => (Math.hypot(x, y) < 0.22 ? [0, 0] : [x, y]); P.btn = now; P.move = dz(p.axes[0], p.axes[1]); P.aim = dz(p.axes[2], p.axes[3]); if (hit(9)) this.onKey('Escape', 'Escape');
+    if (this.blocked()) { const t = performance.now(), y = P.move[1], step = hit(13) || hit(15) ? 1 : hit(12) || hit(14) ? -1 : Math.abs(y) > 0.6 && t - P.rep > 260 ? Math.sign(y) : 0; if (step) { P.rep = t; const root = document.querySelector('#screen .page, #screen .title, .book, #modal'), l = [...(root?.querySelectorAll<HTMLElement>('button:not(:disabled), input, textarea') ?? [])].filter((e) => e.offsetParent); if (l.length) l[(l.indexOf(document.activeElement as HTMLElement) + step + l.length) % l.length].focus(); } if (hit(0)) { const a = document.activeElement as HTMLElement; if (a?.matches('button, input')) a.click(); else this.onKey('Enter', 'Enter'); } if (hit(1)) this.onKey('Escape', 'Escape'); P.move = [0, 0]; return; }
+    if (hit(0)) this.tap.add('dodge'); if (hit(1)) this.interactTap = true; if (hit(3)) this.tap.add('r'); if (hit(4)) this.tap.add('q'); if (hit(5)) this.tap.add('e'); if (hit(6)) this.onKey('', '', 'next'); if (hit(10)) this.onKey('', '', 'lock'); if (hit(8)) this.onKey('', '', 'map'); [12, 13, 14, 15].forEach((b, i) => hit(b) && answer(i));
+  }
+  read(v: View, sc: WorldScene): Input {
+    const i = emptyInput(), me = v.ents.find((e) => e.id === v.me.id), P = this.pad; if (this.blocked() || !me) { this.tap.clear(); this.interactTap = false; this.mouseDown = false; this.clicked = undefined; return i; }
+    for (const a of this.held) if (DIR[a]) { i.mx += DIR[a]![0]; i.my += DIR[a]![1]; } i.mx = Math.max(-1, Math.min(1, i.mx + this.stick[0] + P.move[0])); i.my = Math.max(-1, Math.min(1, i.my + this.stick[1] + P.move[1])); if (settings.calm && me.st.some((s) => s[0] === 'confuse')) { i.mx = -i.mx; i.my = -i.my; }
+    if (this.clicked) { this.tg.click(v, ...sc.toWorld(...this.clicked)); this.clicked = undefined; } const tid = this.tg.update(v, settings.lock), t = tid ? v.ents.find((e) => e.id === tid) : undefined; i.lock = tid; sc.lock = tid;
+    const [wx, wy] = sc.toWorld(...this.mouse), dx = wx - me.x, dy = wy - (me.y - 10), l = Math.hypot(dx, dy) || 1, useMouse = this.mouseDown || performance.now() - this.mouseAt < 2500, ml = Math.hypot(i.mx, i.my), pl = Math.hypot(...P.aim);
+    this.aim = pl > 0.3 ? [P.aim[0] / pl, P.aim[1] / pl] : t ? norm(t.x - me.x, t.y - me.y) : useMouse ? [dx / l, dy / l] : ml > 0.1 ? [i.mx / ml, i.my / ml] : [Math.cos(me.a), Math.sin(me.a)]; [i.ax, i.ay] = this.aim;
+    i.basic = this.mouseDown || this.held.has('basic') || this.touchHold.has('basic') || !!P.btn[2] || !!P.btn[7]; for (const k of ['q', 'e', 'r', 'dodge'] as const) if (this.tap.has(k)) i[k] = true; this.tap.clear(); i.run = this.held.has('run') || Math.hypot(...this.stick) > 0.96 || Math.hypot(...P.move) > 0.97; i.interact = v.enc ? this.held.has('interact') || this.touchHold.has('f') || !!P.btn[1] : this.interactTap; this.interactTap = false; return i;
+  }
+}
+const norm = (x: number, y: number): [number, number] => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };

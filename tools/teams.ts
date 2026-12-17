@@ -1,0 +1,4 @@
+/** Win rates on other difficulties and team sizes: node tools/teams.ts [runs] */
+import { fight, ROUTE } from './balance.ts'; import { ANIMAL_IDS } from '../src/art/animals.ts';
+const runs = Number(process.argv[2] ?? 8), cell = (id: string, gs: string[], d: 'normal' | 'story' | 'master', n: number) => { let w = 0, t = 0; for (let i = 0; i < runs; i++) { const r = fight(id, gs, ANIMAL_IDS[i % 8], i * 53 + 7, { acc: 0.75, react: 0.28, skill: 0.7 }, d, n); w += +r.won; t += r.t; } return `${Math.round((w / runs) * 100)}% ${Math.round(t / runs)}s`.padEnd(11); };
+console.log('encounter  '.padEnd(13) + ['story', 'master', 'team of 2', 'team of 4', 'team of 10'].map((s) => s.padEnd(11)).join('')); for (const [id, gs] of ROUTE) console.log(id.padEnd(13) + cell(id, gs, 'story', 1) + cell(id, gs, 'master', 1) + cell(id, gs, 'normal', 2) + cell(id, gs, 'normal', 4) + cell(id, gs, 'normal', 10));

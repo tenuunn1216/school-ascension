@@ -1,0 +1,32 @@
+{
+  "name": "school-ascension",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "School Ascension: The Eight Houses - a 2D pixel-art school fantasy RPG",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "server": "node server/index.ts",
+    "typecheck": "tsc",
+    "test": "node --test tests/*.test.ts",
+    "balance": "node tools/balance.ts",
+    "art": "node tools/export-art.ts"
+  },
+  "dependencies": {
+    "@fontsource/noto-sans-mongolian": "^5.3.2",
+    "@fontsource/nunito-sans": "^5.3.1",
+    "@fontsource/pixelify-sans": "^5.3.1",
+    "phaser": "^3.90.0",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3"
+  }
+}

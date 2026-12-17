@@ -1,4 +1,4 @@
 node_modules/
 dist/
-art/
+/art/
 .DS_Store

@@ -58,4 +58,5 @@ export const ACHIEVEMENTS: Record<string, [string, string]> = {
   first_win: ['First Bell', 'Win your first encounter'], squad: ['Three at Once', 'Pass the coordinated guardian trial'], flawless: ['Untouched', 'Win an encounter without losing HP'], shagai: ['Eight Steps', 'Win the shagai horse race'], house: ['Home Advantage', 'Defeat your own House guardian'],
   quiz25: ['Good Student', 'Answer 25 challenges correctly'], quiz80: ['Walking Library', 'Answer 80 challenges correctly'], cooks: ['Second Helping', 'Earn the cooks’ friendship'], counsel: ['Heard and Understood', 'Help all three counselors'], treasure: ['Finder', 'Open eight treasure chests'], team: ['Together', 'Revive a teammate'],
   floor3: ['Seven Doors', 'Clear every glass classroom'], graduate: ['The Final Lesson', 'Defeat Principal Urnukh'], crown: ['Crowned', 'Earn the Graduation Crown'], splus: ['Perfect Student', 'Graduate with S or better'], ngp: ['Again, Harder', 'Begin New Game Plus'],
+  party: ['The Thirty Million', 'Made an entire school dance at once'], ivy: ['Ivy League Ascension', 'Passed the examination nobody passes'],
 };

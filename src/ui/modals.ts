@@ -14,6 +14,7 @@ import { preview } from './menus.ts';
 import { sound } from '../audio/sound.ts';
 import { BOONS } from '../data/boons.ts';
 import { B, T, tr } from '../lang.ts';
+import { ivyPage } from './secret.ts';
 import { dialView } from './dial.ts';
 import { classPhoto } from './photo.ts';
 import { b, ENDINGS, STUDENTS } from '../data/plot.ts';
@@ -30,7 +31,7 @@ const clock = (sec: number) => { const i = h('i'), bar = h('div', { class: 'bar'
 
 export function syncModal(S: Session) {
   const id = S.view?.me.uiId ?? 0, r = S.view?.me.ui; if (id === cur) return; const was = cur; cur = id; shut(); if (!id || !r) { if (was) sound.play('close'); return; } if (!was) sound.play('open');
-  let sent = false; const send = (v: number | string | number[]) => { if (sent) return; sent = true; sound.play('ui'); S.send({ c: 'ui', v }); }; const box = h('div', { class: 'frame paper modal' + (['shop', 'wardrobe', 'grade', 'crown', 'boon', 'photo'].includes(r.k) ? ' center' : ''), id: 'modal', role: 'dialog' }); layer().append(box);
+  let sent = false; const send = (v: number | string | number[]) => { if (sent) return; sent = true; sound.play('ui'); S.send({ c: 'ui', v }); }; const box = h('div', { class: 'frame paper modal' + (['shop', 'wardrobe', 'grade', 'crown', 'boon', 'photo', 'ivy'].includes(r.k) ? ' center' : ''), id: 'modal', role: 'dialog' }); layer().append(box);
   try { build(box, r, S, send); } catch (e) { console.error('window failed', r.k, e); clear(box, h('p', {}, 'text' in r ? r.text : ''), btn('Continue', () => send(0), 'gold')); keys = (k) => (['Escape', 'Enter', 'f', 'F'].includes(k) ? (send(0), true) : false); }
 }
 /** Everything said in this visit, for the dialogue history in the journal. */
@@ -39,6 +40,7 @@ const optKeys = (n: number, send: (i: number) => void) => { keys = (k) => { cons
 function build(box: HTMLElement, r: UiReq, S: Session, send: (v: number | string | number[]) => void) {
   const P = S.prof; hero = () => animalUrl(P.animal, P.look);
   if (r.k === 'dial') { box.classList.add('wide'); box.append(h('div', { class: 'talk' }, face(r.who), h('div', {}, h('h3', {}, r.who), h('p', { style: { margin: '.2em 0 .6em' } }, r.text), dialView(r, send)))); keys = (k) => (r.left === 0 && ['Enter', ' ', 'f', 'F'].includes(k) ? (send(0), true) : false); }
+  else if (r.k === 'ivy') { ivyPage(box, r, P, () => send(0)); keys = (k) => (['Enter', 'f', 'F'].includes(k) ? (send(0), true) : false); }
   else if (r.k === 'photo') {
     const E = ENDINGS[r.end] ?? ENDINGS.leader; box.classList.add('wide'); box.append(h('div', { style: { textAlign: 'center' } }, h('h3', { style: { fontSize: '1.8em' } }, `⟦${E.t}⟧`), h('div', { class: 'polaroid' }, classPhoto(P), h('p', {}, B('Найман өргөө. Нэг аялал. 9:00.', 'Eight Houses. One journey. 9:00.'))), h('p', { style: { maxWidth: '60ch', margin: '.7em auto' } }, `⟦${E.s}⟧`), btn(B('Зургийг хадгалах', 'Keep the photo'), () => send(0), 'gold'))); keys = (k) => (['Escape', 'Enter', 'f', 'F'].includes(k) ? (send(0), true) : false); }
   else if (r.k === 'talk') {

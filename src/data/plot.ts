@@ -88,6 +88,7 @@ export const LAST: { opt: string; say: string }[] = [
   { opt: 'Би хараахан бэлэн биш ээ¦I am not ready yet', say: 'Урнух инээмсэглэв. «Өөрийгөө шударга хэлэх нь бас бэлэн байхын нэг хэлбэр.» Чи айсан чигээрээ хаалгыг нээв.¦Urnukh smiles. "Saying so honestly is one way of being ready." You open the door anyway, still afraid.' },
 ];
 export const ENDINGS: Record<string, { t: string; s: string }> = {
+  ivy: { t: 'Айви Лигийн Өөдлөлт¦Ivy League Ascension', s: 'Сүүлчийн Шалгагч унаж, найман өргөө өвдөг сөхөрлөө. Захидал ирлээ. Нэр чинь энэ сургуульд үлдэнэ.¦The Final Examiner fell and eight Houses knelt. A letter arrived. Your name stays in this school.' },
   scholar: { t: 'Эрдэмтний төгсгөл¦The Scholar', s: 'Чи хариултуудыг цуглуулсан биш, асуулт тавьж сурсан. Багш нар чиний асуултаас айдаг болно, баяртайгаар.¦You did not collect answers, you learned to ask. The teachers will be a little afraid of your questions from now on, and glad of it.' },
   guardian: { t: 'Хамгаалагчийн төгсгөл¦The Guardian', s: 'Хэдэн тулаанд ялсныг чинь хэн ч тоолохгүй. Харин хэн нэгэн унахад чи зогссоныг бүгд санана.¦Nobody will count the fights you won. Everyone will remember that you stopped when somebody fell.' },
   leader: { t: 'Удирдагчийн төгсгөл¦The Leader', s: 'Чи хэзээ урагшлах, хэзээ сонсох, хэзээ хүлээхээ мэдэж авлаа. Хүмүүс чамайг дагасангүй, хамт алхав.¦You learned when to go ahead, when to listen and when to wait. People did not follow you. They walked beside you.' },

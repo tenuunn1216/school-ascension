@@ -11,6 +11,7 @@ import { closeScreen, onSettings, screen, screenOpen, showPause, showTitle } fro
 import { modalKey, modalOpen, syncModal } from './ui/modals.ts';
 import { bookOpen, closeBook, toggleBook } from './ui/book.ts';
 import { showLobby, roomPanel } from './ui/lobby.ts';
+import { endParty, ivyLine, partying, result, showCodes, startParty, syncShow } from './ui/secret.ts';
 import { btn, h, hex, time } from './ui/dom.ts';
 import { sound } from './audio/sound.ts';
 import { loadSaves, newId, settings, store } from './save.ts';
@@ -25,7 +26,7 @@ import { getLang, T } from './lang.ts';
 
 const scene = new WorldScene(), host = document.getElementById('game')!, game = startPhaser(host, scene), ctl = new Controls(host);
 let S: Session | undefined, saveId = '', dirty = false, saveT = 0, floor = '', lastAnim = '', room: ReturnType<typeof roomPanel> | undefined, win = 0, ending: string | undefined;
-const hud = new Hud(scene, { answer: (i) => answer(i), skill: (k, on) => { if (k === 'basic') on ? ctl.touchHold.add(k) : ctl.touchHold.delete(k); else if (on) ctl.tap.add(k); }, item: (id) => S?.send({ c: 'use', id }), interact: (on) => { if (on) { ctl.touchHold.add('f'); if (S?.view?.me.near) ctl.interactTap = true; } else ctl.touchHold.delete('f'); }, book: (t) => S && toggleBook(t, S, hud), pause: () => pause(), stick: (x, y) => { ctl.stick = [x, y]; } });
+const hud = new Hud(scene, { answer: (i) => answer(i), skill: (k, on) => { if (k === 'basic') on ? ctl.touchHold.add(k) : ctl.touchHold.delete(k); else if (on) ctl.tap.add(k); }, item: (id) => S?.send({ c: 'use', id }), interact: (on) => { if (on) { ctl.touchHold.add('f'); if (S?.view?.me.near) ctl.interactTap = true; } else ctl.touchHold.delete('f'); }, book: (t) => S && toggleBook(t, S, hud), pause: () => pause(), codes: () => codes(), stick: (x, y) => { ctl.stick = [x, y]; } });
 hud.show(false);
 const answer = (i: number) => { const a = S?.view?.me.ask; if (a && !a.pads && i < a.o.length) S!.send({ c: 'answer', id: a.id, i }); };
 const isTouch = () => settings.touch === 'on' || (settings.touch === 'auto' && matchMedia('(pointer: coarse)').matches);
@@ -34,10 +35,12 @@ onSettings(apply); apply(); ctl.onTouch = () => { if (settings.touch === 'auto' 
 
 function save() { if (S && saveId) store(saveId, S.prof); dirty = false; saveT = 0; }
 function play(s: Session, id: string) { closeScreen(); S = s; saveId = id; floor = ''; lastAnim = ''; win = 0; ending = undefined; s.onSave = () => { dirty = true; }; ctl.release(); hud.show(true); hud.setTouch(isTouch()); save(); if (s instanceof NetSession) { room = roomPanel(s); hud.root.append(room.el); s.onRoom = () => room?.draw(); s.onState = (st, m) => { if (st === 'lost') hud.toast('Connection lost. Trying again...', 0xffb0a0); else if (st === 'on') hud.toast('Connected', 0xa0f0d8); else if (st === 'closed') { quit(); showLobby(title, joined, m); } }; hud.toast(`Room code: ${s.code}. Share it with your friends.`, 0xffe27a); } }
-function quit() { save(); S?.close(); S = undefined; closeBook(); document.getElementById('modal')?.remove(); hud.show(false); room?.el.remove(); room = undefined; scene.clear(); ctl.release(); }
+function quit() { save(); S?.close(); S = undefined; closeBook(); document.getElementById('modal')?.remove(); hud.show(false); endParty(); room?.el.remove(); room = undefined; scene.clear(); ctl.release(); }
 function title() { if (S) quit(); showTitle({ start: (p) => play(new LocalSession(p), newId()), resume: (id) => { const s = loadSaves().find((x) => x.id === id); if (s) play(new LocalSession(s.prof), id); }, multi: () => showLobby(title, joined) }); }
 const joined = (s: NetSession, id?: string) => play(s, id || newId());
-function pause() { if (!S || screenOpen()) return; sound.play('open'); closeBook(); ctl.release(); const s = S; showPause({ resume: () => { closeScreen(); sound.play('close'); }, book: (t) => toggleBook(t, s, hud), title, giveup: s.view?.enc && !s.view.enc.over && s.view.enc.n === 1 && !s.view.enc.pvp ? () => s.send({ c: 'giveup' }) : undefined, room: s instanceof NetSession ? s.code : undefined, ngp: s instanceof LocalSession && s.prof.crown ? () => { const p = newGamePlus(s.prof); if (!p.ach.includes('ngp')) p.ach.push('ngp'); play(new LocalSession(p), saveId); } : undefined }); }
+/** Open at any moment: walking, fighting or in the middle of a conversation. */
+function codes() { if (!S || ending) return; sound.play('open'); closeBook(); ctl.release(); showCodes((s) => S?.send({ c: 'code', s }), () => { closeScreen(); sound.play('close'); }); }
+function pause() { if (!S || screenOpen()) return; sound.play('open'); closeBook(); ctl.release(); const s = S; showPause({ resume: () => { closeScreen(); sound.play('close'); }, book: (t) => toggleBook(t, s, hud), title, codes, giveup: s.view?.enc && !s.view.enc.over && s.view.enc.n === 1 && !s.view.enc.pvp ? () => s.send({ c: 'giveup' }) : undefined, room: s instanceof NetSession ? s.code : undefined, ngp: s instanceof LocalSession && s.prof.crown ? () => { const p = newGamePlus(s.prof); if (!p.ach.includes('ngp')) p.ach.push('ngp'); play(new LocalSession(p), saveId); } : undefined }); }
 
 ctl.blocked = () => !S || screenOpen() || modalOpen() || bookOpen() || !!ending;
 ctl.onKey = (code, key, act) => {
@@ -59,11 +62,12 @@ function react(e: Ev) {
   const v = S!.view!, me = v.ents.find((x) => x.id === v.me.id), pan = e.x !== undefined && me ? Math.max(-0.8, Math.min(0.8, (e.x - me.x) / 320)) : 0, p = (n: string, k = 1) => sound.play(n, pan, k); scene.event(e);
   switch (e.e) {
     case 'hit': if (e.id === v.me.id) { p('hurt'); hud.hit(); } else p('hit-' + e.s, 0.6 + (e.v ?? 0) * 0.5); break; case 'sfx': p(e.s ?? ''); break; case 'toast': hud.toast(e.s ?? '', e.c); break; case 'say': hud.say(e.id ?? 0, e.s ?? ''); p('talk'); break;
-    case 'boss': { const g = v.ents.find((x) => x.id === e.id), d = g && GUARDIANS[g.sp]; hud.announce(e.s ?? '', d && e.s === d.name ? d.title : 'Balsan, Muugii and Suuri together', '#ffd9a0'); p('boss'); closeBook(); break; }
+    case 'boss': { const g = v.ents.find((x) => x.id === e.id), d = g && GUARDIANS[g.sp]; hud.announce(e.s ?? '', d && e.s === d.name ? d.title : 'Balsan, Muugii and Suuri together', d?.id === 'examiner' ? '#ffd04a' : '#ffd9a0'); p('boss'); closeBook(); break; }
     case 'phase': hud.announce(e.s ?? '', 'New phase', '#ff9aa8'); p('phase'); break; case 'ability': if (e.v === 2) { hud.announce(e.s ?? '', '', '#ffe27a', true); p('ult'); } else p('ability', 0.7); break; case 'cast': p('cast-' + e.s); break;
-    case 'win': if (v.enc || v.me.ui || e.to) { hud.announce('Passed!', `${e.s} is satisfied`, '#a0f0c8'); sound.play('win'); win = 6; } break; case 'lose': hud.announce('Not this time', `${e.s} will wait for you`, '#ffb0a0'); sound.play('lose'); break; case 'level': sound.play('level'); hud.announce(`Level ${e.v}`, 'Spend your skill point with Tab', '#ffe27a', true); break; case 'ach': sound.play('ach'); hud.toast(`Achievement: ${e.s}`, 0xffd04a); break;
+    case 'win': if (v.enc || v.me.ui || e.to) { hud.announce('Passed!', `${e.s} is satisfied`, '#a0f0c8'); sound.play('win'); win = 6; } break; case 'lose': hud.announce('Not this time', `${e.s} will wait for you`, '#ffb0a0'); sound.play('lose'); break; case 'level': sound.play('level'); if (!partying()) hud.announce(`Level ${e.v}`, 'Spend your skill point with Tab', '#ffe27a', true); break; case 'ach': sound.play('ach'); hud.toast(`Achievement: ${e.s}`, 0xffd04a); break;
     case 'right': case 'wrong': p(e.e); hud.feedback(e.e === 'right', e.s ?? '', e.d ?? '', !!e.v); break; case 'perfect': p('perfect'); break; case 'combo': p('combo'); break; case 'arena': if (e.s !== 'match') p('quake'); break; case 'ending': setTimeout(() => S && showEnding(e.s ?? ''), 900); break; case 'crown': sound.play('level'); sound.music('victory'); win = 30; break;
     case 'quest': hud.announce(b('Даалгавар биеллээ¦Quest complete'), `${T(e.s ?? '')}  ${T(e.d ?? '')}`, '#ffe27a', false); sound.play('quest'); break; case 'event': hud.announce(e.s ?? '', e.d ?? '', '#a0f0d8'); sound.play('ach'); break; case 'lore': sound.play(e.v ? 'ach' : 'page'); break;
+    case 'code': result(!!e.v, e.s ?? '', closeScreen); break; case 'party': startParty(e.s ?? ''); sound.play('level'); closeBook(); break; case 'ivy': ivyLine(e); break; case 'ivyparty': sound.play('win'); sound.play('level'); break;
     case 'finalphase': hud.announce('The Final Lesson', '', '#ffe8a0'); break; case 'match': hud.announce(e.v === -1 ? 'A draw' : e.v === me?.tm ? 'Your team wins!' : 'The other team wins', e.s, '#ffe27a'); sound.play(e.v === me?.tm ? 'win' : 'lose'); break;
     case 'fx': { const n = { dash: 'dash', shieldup: 'shield', shieldbreak: 'break', revive: 'heal', item: 'heal', counter: 'break', finish: 'finish', react: 'quake', will: 'level', interrupt: 'break', vanish: 'dash' }[e.s ?? '']; if (n) p(n, 0.8); } break;
   }
@@ -71,9 +75,9 @@ function react(e: Ev) {
 scene.onTick = (dt) => {
   if (!S) { ctl.pollPad(() => {}); return; } const frozen = S instanceof LocalSession && (screenOpen() || bookOpen() || !!ending); if (S instanceof LocalSession) S.paused = frozen; ctl.pollPad(answer); if (S.view) S.input(ctl.read(S.view, scene)); S.step(dt); const v = S.view; if (!v) return;
   if (v.fl !== floor) { const F = FLOORS[v.fl]; if (floor) sound.play('stairs'); floor = v.fl; hud.announce(F.name, F.sub, '#fff3cf'); sound.play('bell'); }
-  const evs = S.evs.splice(0); scene.draw(v, S.prof, frozen ? 0 : dt, ctl.aim); for (const e of evs) if (S) react(e); if (!S) return; syncModal(S); hud.update(v, S.prof, frozen ? 0 : dt, modalOpen());
+  const evs = S.evs.splice(0); scene.draw(v, S.prof, frozen ? 0 : dt, ctl.aim); for (const e of evs) if (S) react(e); if (!S) return; syncModal(S); syncShow(v); hud.update(v, S.prof, frozen ? 0 : dt, modalOpen());
   const me = v.ents.find((e) => e.id === v.me.id); if (me) { const k = me.an + Math.floor(v.t - me.at + 0.5); if (k !== lastAnim) { lastAnim = k; if (me.an === 'basic' && me.at < 0.2) sound.play('basic'); else if (me.an === 'q' && me.at < 0.2) sound.play('cast-q'); } }
-  if (win > 0) win -= dt; if (!ending) sound.music(v.enc && !v.enc.over ? (v.enc.id === 'urnukh' ? 'final' : 'boss') : win > 0 ? 'victory' : FLOORS[v.fl].music); saveT += dt; if ((dirty && saveT > 3) || saveT > 15) save();
+  if (win > 0) win -= dt; if (!ending) sound.music((v.show?.k === 'rite' && v.show.me) || v.me.ui?.k === 'ivy' ? 'ivy' : v.enc && !v.enc.over ? (v.enc.id === 'examiner' ? 'examiner' : v.enc.id === 'urnukh' ? 'final' : 'boss') : v.show?.k === 'party' ? 'party' : win > 0 ? 'victory' : FLOORS[v.fl].music); saveT += dt; if ((dirty && saveT > 3) || saveT > 15) save();
 };
 const boot = document.getElementById('boot'); Promise.all(['16px "Pixelify Sans"', '700 16px "Nunito Sans"'].map((f) => document.fonts.load(f)).concat(document.fonts.load('16px "Noto Sans Mongolian"', 'ᠠᠮᠣ'))).catch(() => []).then(() => { boot?.remove(); title(); });
 if (import.meta.env.DEV) Object.assign(window, { SA: { scene, game, ctl, hud, sound, get S() { return S; }, play, LocalSession, newProfile, World, GUARDIANS } });

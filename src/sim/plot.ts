@@ -1,4 +1,5 @@
 /** Story logic: scenes, classmates, the rival, notes, school events, quests and endings. */
+import { MATES } from '../data/homage.ts';
 import { b, CHAT, CUPS, ENDINGS, FAREWELL, FRAGS, LAST, LOCKERS, LORE, SCENES, STUDENTS } from '../data/plot.ts';
 import type { Lore } from '../data/plot.ts';
 import { QUESTS, isOpen, ready } from '../data/quests.ts';
@@ -67,6 +68,7 @@ export function* board(w: World, p: Ent): Script {
 // ---- classmates --------------------------------------------------------------------------------------------
 export function* student(w: World, p: Ent, e: Ent): Script {
   const P = p.prof!, id = STUDENTS.find((s) => s.name === e.name)!.id, f = w.f.id; if (e.data.busy) return; w.face(e, Math.atan2(p.y - e.y, p.x - e.x));
+  if (P.flags.ivy && !P.flags['iv_' + id]) { P.flags['iv_' + id] = 1; yield tell(e.name, MATES[Object.keys(P.flags).filter((k) => k.startsWith('iv_')).length % MATES.length]); }
   if (id === 'tergel') { yield* rival(w, p, e); return; }
   const say = (t: string, ...o: string[]) => tell(e.name, t, ...o), gift = (k: string, xp: number) => { P.flags[k] = 1; P.flags.care = Number(P.flags.care ?? 0) + 1; gainXp(P, xp); w.refresh(p); w.ev('sfx', { s: 'ach', to: p.pid }); w.onSave(p); };
   if (P.crown && CHAT[id + '_E']) { yield say(CHAT[id + '_E'][0]); return; } P.flags['met_' + id] = 1;

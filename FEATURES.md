@@ -17,6 +17,10 @@
 | Saves in the browser, unlimited students; saves from version 1 still load | Tested; a copy of a real old save was played |
 | Multiplayer 1 to 15: rooms, co-op, revive, reconnect, friendly match | Tested; two players shared a room in the browser |
 | Phone layout, key changes, larger text, calm effects, danger outlines | Phone size and settings seen; not every switch tried |
+| Secret Codes button: opens while walking, talking and fighting; capital letters do not matter; a wrong code says "Invalid secret code." | Tested; played, also at phone size |
+| The celebration code: all 26 creatures dance, 30 teachers on every floor are recorded as beaten, quests move on | Tested; played alone and with two players at once |
+| The three summoning codes: the Final Examiner, five phases, same strength on every difficulty, no codes or damage tricks inside | Tested on every floor; played in the browser alone, in a room only by an automatic test |
+| The secret ending: ceremony, letter, prestige, titles, cosmetics, new lines from staff and students, saved | Tested; played. In the browser test the boss was weakened with a test tool to reach the ending |
 | Music and sound effects | They start without errors. **Nobody has listened to them** |
 
 ## Different from the briefs
@@ -31,6 +35,7 @@
 
 - **Questions:** 146 of 1,840 have a Mongolian version (Floor 1, basement, kitchen, cleaning, planning, some mathematics). The rest appear in English. English lessons, code and Mongolian script questions stay as they are on purpose.
 - **All Mongolian text needs a native reader**, and the script words need a Mongolian script teacher.
+- **No person has beaten the Final Examiner.** Computer players with a maximum student won 8% (average) to 27% (very fast reactions) of fights; unfinished students won 0%.
 - Fight times come from a computer player that rarely loses. People will be slower and lose more.
 - The 45 to 75 minute story length is a design target, not a measurement.
 - Students who passed teachers in version 1 do not get the new three-choice rewards for those teachers.

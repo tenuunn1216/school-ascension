@@ -21,6 +21,7 @@ export const OUTFITS: Record<string, { name: string; a: number; b: number; pat: 
   indoor_maroon: { name: 'Indoor Uniform: Maroon', a: 0x7a2f3f, b: 0xf0e6c8, pat: 'check' },
   gym: { name: 'Gym Uniform', a: 0xe8e8ee, b: 0xd8433b, pat: 'stripe' },
   deel: { name: 'Festival Deel', a: 0x3b76c4, b: 0xf2b134, pat: 'sash' },
+  ascendant: { name: 'Ascendant Regalia', a: 0xf4efe0, b: 0xe9b93c, pat: 'sash' },
   royal: { name: 'Graduation Gown', a: 0x2a2140, b: 0xe9b93c, pat: 'sash' },
 };
 export const SHOES: Record<string, { name: string; c: number; sole: number }> = {
@@ -34,12 +35,14 @@ export const HATS: Record<string, { name: string; c: number; b: number }> = {
   beanie: { name: 'Wool Beanie', c: 0xc4503c, b: 0xf4f0e4 },
   toortsog: { name: 'Toortsog Hat', c: 0x25418a, b: 0xe23c3c },
   mortar: { name: 'Mortarboard', c: 0x221c34, b: 0xe9b93c },
+  laurel: { name: 'Golden Laurel', c: 0xf2c12e, b: 0x4fae6a },
   crown: { name: 'Graduation Crown', c: 0xf2c12e, b: 0xe23c5a },
 };
 export const SCARVES: Record<string, { name: string; c: number }> = {
   red: { name: 'Red Scarf', c: 0xd23b3b },
   khadag: { name: 'Blue Khadag', c: 0x58b4e8 },
   gold: { name: 'Gold Scarf', c: 0xe9b93c },
+  ivy: { name: 'Ivy Scarf', c: 0x2f8a55 },
 };
 
 interface Pose {
@@ -520,6 +523,7 @@ function dress(b: Px, look: Look, A: Anchors) {
     else if (look.hat === 'beanie') { b.ell(x, y - 0.5, 4, 3, r); b.cap(x - 3.4, y + 1.4, 1, x + 3.4, y + 1.4, 1, a); b.ell(x, y - 4, 1.4, 1.4, a); }
     else if (look.hat === 'toortsog') { b.cap(x - 3.6, y + 1, 1.3, x + 3.6, y + 1, 1.3, ramp(0x2a2030)); b.poly([[x - 4, y], [x + 4, y], [x + 1, y - 4], [x - 1, y - 4]], r[2]); b.line(x, y - 4, x, y, h.b); b.ell(x, y - 5, 1.2, 1.4, a); }
     else if (look.hat === 'mortar') { b.cap(x - 2.5, y + 1, 1.4, x + 2.5, y + 1, 1.4, r); b.poly([[x - 7, y - 1], [x, y - 4], [x + 7, y - 1], [x, y + 2]], r[2]); b.line(x, y - 1, x + 5, y, h.b).line(x + 5, y, x + 5, y + 4, h.b); }
+    else if (look.hat === 'laurel') { for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const u = x + s * (1.2 + i * 1.3), v = y + 1.4 - i * i * 0.35; b.ell(u, v, 1.3, 0.8, i % 2 ? a : r, s * -0.7); } b.set(Math.round(x), Math.round(y + 1), 0xffffff); }
     else { b.rect(Math.round(x) - 4, y, 9, 2, h.c); for (const d of [-4, 0, 4]) b.cap(x + d, y, 0.9, x + d, y - 4, 0.5, r); b.set(x, y + 1, h.b).set(x - 3, y + 1, 0x58b4e8).set(x + 3, y + 1, 0x58b4e8); }
   }
 }

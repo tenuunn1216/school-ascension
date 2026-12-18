@@ -18,6 +18,8 @@
 
 ## 2. Play
 
+**Easiest on a Mac:** double-click `Start Game.command` in this folder. The first time it also does step 1.3 for you. Or in the terminal:
+
 ```bash
 npm run dev
 ```
@@ -63,6 +65,7 @@ Phones and tablets show a joystick and round buttons. If you lose a fight you ge
 | `src/data/qbank` | All questions. `mn.ts` holds the Mongolian ones |
 | `src/data/mn.ts` | Mongolian for menus and fight lines |
 | `src/sim` | The rules: movement, damage, guardians, dialogue. No drawing here |
+| `src/sim/codes.ts` | Secret codes and everything they start (contains spoilers) |
 | `src/sim/guardians` | Every teacher's attacks, one file per floor |
 | `src/art` | Code that draws every animal, person and object |
 | `src/render` | Puts the world on screen (Phaser 3) |
@@ -90,7 +93,7 @@ They go into the `art` folder: 64x64 frames for animals, 48x48 for staff. Rows a
 npm test
 ```
 
-This checks the questions, walks every floor, plays every fight and lesson, plays the full story with each last choice and connects real players to a server. `npm run balance` prints how long each fight takes a computer player. `node tools/strings.ts` lists lines that have no Mongolian yet.
+This checks the questions, walks every floor, plays every fight and lesson, plays the full story with each last choice and connects real players to a server. `node tools/examiner.ts` prints how hard the secret boss is for different players. `npm run balance` prints how long each fight takes a computer player. `node tools/strings.ts` lists lines that have no Mongolian yet.
 
 ## If something goes wrong
 

@@ -14,7 +14,7 @@ type Top = 'suit' | 'shirt' | 'guard' | 'labcoat' | 'deel' | 'track' | 'cardigan
 export type Prop = 'none' | 'stamp' | 'ball' | 'mop' | 'globe' | 'book' | 'mirror' | 'vector' | 'scales' | 'hourglass' | 'pendulum' | 'brush' | 'quill' | 'shagai' | 'megaphone' | 'ledger' | 'compass' | 'tablet' | 'vine' | 'flask' | 'magnet' | 'ladle' | 'pot' | 'shield' | 'baton' | 'lantern' | 'clock' | 'phone' | 'cross' | 'seal' | 'pointer' | 'gloves';
 export interface HumanLook {
   build: 'slim' | 'avg' | 'wide' | 'tall' | 'short' | 'huge'; skin: number; hair: Hair; hairC: number; top: Top; topC: number; acc: number;
-  legs: 'pants' | 'skirt' | 'long'; legC: number; shoe?: number; prop: Prop; glasses?: number; beard?: boolean; hat?: 'guard' | 'chef' | 'beret' | 'band' | 'nurse'; ear?: boolean;
+  legs: 'pants' | 'skirt' | 'long'; legC: number; shoe?: number; prop: Prop; glasses?: number; beard?: boolean; hat?: 'guard' | 'chef' | 'beret' | 'band' | 'nurse' | 'mortar'; ear?: boolean;
   atk?: 'throw' | 'cast' | 'strike' | 'sweep' | 'kick';
 }
 const B = { slim: [5, 11, 0, 5.8], avg: [6, 11, 0, 6], wide: [8, 11, 1, 6.2], tall: [6.2, 13, -4, 5.8], short: [5.6, 9, 4, 6.4], huge: [9.6, 13.5, -4, 6.4] } as const;
@@ -173,6 +173,7 @@ export function drawHuman(l: HumanLook, a: HumanAnim, f: number, dir: 'side' | '
   b.as(PART.prop);
   if (l.hat === 'guard') { b.cap(cx - hr + 1, hy - 5, 2.2, cx + hr - 1, hy - 5, 2.2, ramp(0x25304e)); if (!back) { b.cap(cx + (side ? 2 : -4), hy - 2.4, 0.9, cx + (side ? hr + 2 : 4), hy - 2.2, 0.9, ramp(0x14182a)); b.rect(R(fx + (side ? 2 : 0)) - 1, R(hy - 5), 2, 2, 0xe9b93c); } }
   else if (l.hat === 'chef') { b.rect(R(cx - 5), R(hy - hr + 0.6), 11, 3, 0xe4e6ec); b.ell(cx - 3, hy - hr - 2, 3.6, 3, ramp(0xf6f7fa)).ell(cx + 3, hy - hr - 2, 3.6, 3, ramp(0xf6f7fa)).ell(cx, hy - hr - 3.4, 3.6, 3, ramp(0xf6f7fa)); }
+  else if (l.hat === 'mortar') { b.rect(R(cx - 4), R(hy - hr), 9, 2, 0x171126); b.poly([[cx - 9, hy - hr - 1], [cx, hy - hr - 4.5], [cx + 9, hy - hr - 1], [cx, hy - hr + 2]], 0x2c2148); b.line(cx, hy - hr - 1, cx + 6, hy - hr, l.acc).line(cx + 6, hy - hr, cx + 6, hy - hr + 5, l.acc); }
   else if (l.hat === 'beret') b.ell(cx - 1.5, hy - hr + 0.6, hr, 2.6, ramp(l.acc), -0.15);
   else if (l.hat === 'band') b.rect(R(cx - hr), R(hy - 3.4), R(hr * 2) + 1, 2, l.acc);
   else if (l.hat === 'nurse') { b.poly([[cx - 4, hy - hr + 1], [cx + 4, hy - hr + 1], [cx + 5, hy - hr - 3], [cx - 5, hy - hr - 3]], 0xf6f7fa); b.rect(R(cx) - 1, R(hy - hr - 2), 3, 1, 0xd8383c).rect(R(cx), R(hy - hr - 3), 1, 3, 0xd8383c); }

@@ -18,12 +18,13 @@ import { drawArena } from './arenas.ts';
 import { mix } from '../art/px.ts';
 import { LORE } from '../data/plot.ts';
 import { getLang, T as say } from '../lang.ts';
+import { TITLES } from '../data/titles.ts';
 import { objective } from '../ui/objective.ts';
 
 const T = 32;
 export interface Gfx { shake: number; calm: boolean; numbers: boolean; light: boolean; shapes?: boolean; guide?: boolean }
 interface Part { x: number; y: number; vx: number; vy: number; z: number; vz: number; g: number; t: number; life: number; c: number; s: number; k: number }
-interface Node { s: Phaser.GameObjects.Sprite; sh: Phaser.GameObjects.Image; rf?: Phaser.GameObjects.Sprite; tex: string; seen: number; nm?: Phaser.GameObjects.Image; nmKey?: string; flash: number }
+interface Node { s: Phaser.GameObjects.Sprite; sh: Phaser.GameObjects.Image; rf?: Phaser.GameObjects.Sprite; tex: string; seen: number; nm?: Phaser.GameObjects.Image; nmKey?: string; flash: number; bow?: number; au?: Phaser.GameObjects.Image }
 const DIRECTED = new Set(['vector', 'dagger', 'feather', 'seed', 'wave', 'shout', 'football', 'shard', 'mirrorshard', 'cart', 'fish']);
 const BEAST = new Set(['rider', 'saiga']);
 const AMBIENT: Record<string, [number, number]> = { OUT: [0x203050, 0.05], F1: [0x1a1030, 0.2], B1: [0x0a1028, 0.36], F2: [0x0c2018, 0.2], F3: [0x0c1838, 0.2], F4: [0x120628, 0.42] };
@@ -45,7 +46,7 @@ export class WorldScene extends Phaser.Scene {
   toScreen(x: number, y: number): [number, number] { const d = this.zoom / (window.devicePixelRatio > 1 ? Math.min(2, window.devicePixelRatio) : 1); return [(x - this.cx + this.vw / 2) * d, (y - this.cy + this.vh / 2) * d]; }
   toWorld(sx: number, sy: number): [number, number] { const d = this.zoom / (window.devicePixelRatio > 1 ? Math.min(2, window.devicePixelRatio) : 1); return [sx / d + this.cx - this.vw / 2, sy / d + this.cy - this.vh / 2]; }
   clear() { for (const n of this.nodes.values()) this.drop(n); this.nodes.clear(); for (const m of [this.shots, this.labels]) { for (const o of m.values()) o.destroy(); m.clear(); } for (const o of this.fixed) o.destroy(); this.fixed = []; this.chests.clear(); for (const n of this.nums) n.o.destroy(); this.nums = []; this.parts = []; this.floor = ''; }
-  private drop(n: Node) { n.s.destroy(); n.sh.destroy(); n.rf?.destroy(); n.nm?.destroy(); }
+  private drop(n: Node) { n.s.destroy(); n.sh.destroy(); n.rf?.destroy(); n.nm?.destroy(); n.au?.destroy(); }
 
   private build(id: string) {
     this.clear(); this.floor = id; const w = (this.stat = new World(id)), key = `floor_${id}`; if (!this.textures.exists(key)) this.textures.addCanvas(key, bakeFloor(w))!.setFilter(1); this.mini = bakeMini(w); this.lamps = []; const F = this.fixed; F.push(this.add.image(0, 0, key).setOrigin(0).setDepth(-1000));
@@ -79,6 +80,12 @@ export class WorldScene extends Phaser.Scene {
   kick(v: number) { this.shakeV = Math.max(this.shakeV, v * this.opt.shake * (this.opt.calm ? 0.35 : 1)); }
 
   /** World events become particles, numbers and camera kicks. Sounds and messages are handled by the app. */
+  private nextBeat = 0;
+  /** Falling confetti and coloured rings on the beat, everywhere the camera looks. */
+  private disco(v: View, L: number, U: number, dt: number) {
+    const C = [0xff8ad0, 0xffe27a, 0x8ad8ff, 0xa0f0b0, 0xb88aff, 0xffffff]; if (!this.opt.calm && this.parts.length < 420 && v.show!.t < v.show!.dur - 1) for (let i = 0; i < Math.ceil(dt * 70); i++) if (Math.random() < dt * 70) this.parts.push({ x: L + Math.random() * this.vw, y: U + Math.random() * this.vh, vx: (Math.random() - 0.5) * 40, vy: 8, z: 90 + Math.random() * 60, vz: -30, g: 24, t: 0, life: 1.7, c: C[(Math.random() * 6) | 0], s: 3, k: 0 });
+    if (v.show!.t > this.nextBeat || v.show!.t < this.nextBeat - 2) { this.nextBeat = v.show!.t + 0.909; const d = v.ents.filter((e) => e.s === 'dance'); if (d.length) { const e = d[(Math.random() * d.length) | 0]; this.ring(e.x, e.y, C[(Math.random() * 5) | 0], 1.6); if (!this.opt.calm) this.burst(e.x, e.y, 10, C, { v: 90, up: 120, life: 0.9, s: 3 }); } }
+  }
   event(e: Ev) {
     const x = e.x ?? 0, y = e.y ?? 0;
     switch (e.e) {
@@ -86,6 +93,9 @@ export class WorldScene extends Phaser.Scene {
       case 'hit': { const c = { phys: [0xffffff, 0xffe2a8], know: [0x8ad8ff, 0xffffff], psy: [0xd89af0, 0xff9ad8], elem: [0xffb05a, 0xffe07a], digi: [0x2ee6a8, 0xc8ffe8], true: [0xff8ad0, 0xffffff] }[e.s ?? 'phys'] ?? [0xffffff]; this.burst(x, y, 5 + Math.round((e.v ?? 0) * 12), c, { v: 110, up: 60, s: 2 }); if ((e.v ?? 0) > 0.5) this.kick(2 + (e.v ?? 0) * 3); const n = this.nodes.get(e.id ?? -1); if (n) n.flash = 0.09; break; }
       case 'perfect': this.ring(x, y, 0xa0f0d8, 1.5); this.burst(x, y - 14, 18, [0xa0f0d8, 0xffffff], { v: 130, up: 40, g: 20, life: 0.4 }); break;
       case 'combo': this.ring(x, y, e.c ?? 0xffffff, 1.8); this.ring(x, y, 0xffffff, 1.1); this.num(x, y - 58, say(e.s ?? ''), 0xffe27a, 2); this.burst(x, y - 10, 26, [e.c ?? 0xffffff, 0xffffff], { v: 150, up: 70 }); break;
+      case 'party': this.burst(x, y - 10, 160, [0xff8ad0, 0xffe27a, 0x8ad8ff, 0xa0f0b0, 0xffffff], { v: 240, up: 260, life: 2, s: 3 }); for (let i = 1; i < 5; i++) this.ring(x, y, [0xff8ad0, 0xffe27a, 0x8ad8ff, 0xa0f0b0][i - 1], i); break;
+      case 'warp': this.cut = 1; this.cutC = 0xb88aff; this.kick(10); break;
+      case 'ivy': if (e.v === 0) { this.burst(x, y - 30, 200, [0xffd04a, 0xb88aff, 0xffffff], { v: 260, up: 240, life: 2.2, s: 3 }); for (let i = 1; i < 6; i++) this.ring(x, y, i % 2 ? 0xffd04a : 0xffffff, i); } break;
       case 'shake': this.kick(e.v ?? 3); break;
       case 'poof': this.burst(x, y - 6, 16, [0xf4f0e8, 0xd8c8f0, e.c ?? 0xffffff], { v: 60, up: 40, g: 40, s: 3, life: 0.6 }); break;
       case 'right': this.burst(x, y - 20, 22, [0xffe27a, 0xa0f0d8, 0xffffff], { v: 80, up: 110, life: 0.9 }); this.ring(x, y, 0xa0f0d8); break;
@@ -119,6 +129,7 @@ export class WorldScene extends Phaser.Scene {
     const L = Math.floor(X - this.vw / 2) - 1, U = Math.floor(Y - this.vh / 2) - 1;
     // ---- entities
     for (const e of v.ents) this.ent(e, v, P, dt);
+    if (v.show?.k === 'party' && dt > 0) this.disco(v, L, U, dt);
     for (const [id, n] of this.nodes) if (n.seen !== this.frame) { this.drop(n); this.nodes.delete(id); }
     for (const [id, i] of this.chests) { const open = !!P.flags[id], c = FLOORS[v.fl].chests.find((q) => q.id === id)!; i.setTexture(propTex(this.textures, open ? 'chestopen' : 'chest')); i.setAlpha(c.hidden && !open ? (me && Math.hypot(i.x - me.x, i.y - me.y) < 120 ? 1 : 0.55) : 1); }
     // ---- floor effects
@@ -151,9 +162,13 @@ export class WorldScene extends Phaser.Scene {
     n.rf?.setFrame(fr).setOrigin(0.5, 1 - oy).setPosition(e.x, e.y + 1 + e.z).setFlipX(flip).setScale(sc);
     let al = has('hide') ? (e.id === v.me.id ? 0.5 : 0.18) : 1; if (has('inv')) al *= 0.6 + 0.4 * Math.sin(this.t * 26); if (e.sp === 'spirit' || e.sp === 'saigaspirit') al *= 0.8; n.s.setAlpha(al);
     if (n.flash > 0 && !this.opt.calm) n.s.setTintFill(0xffffff); else { const c = has('freeze') ? 0xa8dcff : has('burn') ? 0xffc09a : has('confuse') ? 0xe8c0ff : has('giant') ? 0xffdcb0 : e.k === 'add' && e.tint ? e.tint : 0xffffff; n.s.clearTint(); if (c !== 0xffffff) n.s.setTint(c); }
+    // dancing, bowing and the glow of someone who has passed the last examination
+    if (e.s === 'dance' && !this.opt.calm) { const q = Math.sin(v.t * 6.9 + e.id * 1.3), m = v.show?.k === 'party' ? Math.floor(v.show.t / 4.4) % 4 : 0; n.s.setRotation(m === 2 && e.z > 3 ? v.t * 7 + e.id : q * 0.28).setScale(sc * (1 + q * 0.09), sc * (1 - q * 0.09)); }
+    else if (e.s === 'bow' || n.bow) { n.bow = Math.max(0, Math.min(1, (n.bow ?? 0) + (e.s === 'bow' ? dt * 1.6 : -dt * 3))); const k = n.bow * n.bow * (3 - 2 * n.bow); n.s.setRotation((flip ? -1 : 1) * 0.42 * k * (e.d === 'side' ? 1 : 0.12)).setScale(sc, sc * (1 - 0.16 * k)); } else if (n.s.rotation) n.s.setRotation(0);
+    const gold = e.look?.hat === 'laurel' && e.k === 'player', dread = e.sp === 'examiner' && e.s !== 'surrender'; if (gold || dread) { n.au ??= this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD); const p = 0.5 + 0.5 * Math.sin(this.t * 3); n.au.setVisible(true).setPosition(e.x, e.y - 22 * sc - e.z).setDepth(e.y - 0.5).setTint(dread ? (e.ph > 2 ? 0xffb04a : 0xb88aff) : 0xffd04a).setScale((dread ? 1.5 + e.ph * 0.16 : 0.62) + p * 0.12).setAlpha(dread ? 0.6 : 0.42); if (!this.opt.calm) for (let i = 0; i < (dread ? 3 : 1); i++) if (Math.random() < dt * (dread ? 40 : 12)) { const a = this.t * 2.4 + (i / 3) * 6.283, R = dread ? 34 : 18; this.burst(e.x + Math.cos(a) * R, e.y + Math.sin(a) * R * 0.45, 1, dread ? [0xffd04a, 0xb88aff, 0xffffff] : [0xffd04a, 0xffffff], { v: 3, up: dread ? 60 : 34, g: -10, z: dread ? 24 : 6, life: 0.9 }); } } else n.au?.setVisible(false);
     if (e.an === 'run' && Math.random() < dt * 14) this.burst(e.x, e.y, 1, 0xe8dcc8, { v: 16, up: 18, g: 20, z: 1, life: 0.4 });
     // names for classmates, and for staff when you are close
-    const me = v.ents.find((q) => q.id === v.me.id), show = e.k === 'player' ? e.id !== v.me.id : (e.k === 'guardian' && !e.enc || e.k === 'npc' && !!e.look) && !!me && Math.hypot(me.x - e.x, me.y - e.y) < 120; if (show) { const k = (e.k === 'player' ? e.n : say(e.n)) + (e.k === 'player' ? ` ${e.lvl}` : ''); if (n.nmKey !== k) { n.nm?.destroy(); n.nm = this.add.image(0, 0, this.txt(k, 9, { plate: true, col: e.k === 'player' ? (e.tm === me?.tm ? '#a0f0d8' : '#ff9a8a') : '#ffe8b0' })).setScale(1 / this.zoom).setDepth(70000); n.nmKey = k; } n.nm!.setVisible(true).setPosition(Math.round(e.x), Math.round(e.y - (A ? 66 : 58) - e.z)); } else n.nm?.setVisible(false); void P;
+    const me = v.ents.find((q) => q.id === v.me.id), ti = e.ti && TITLES[e.ti], show = v.show?.k === 'rite' && e.k !== 'player' ? false : e.k === 'player' ? e.id !== v.me.id || (!!ti && !v.enc) : (e.k === 'guardian' && !e.enc || e.k === 'npc' && !!e.look) && !!me && Math.hypot(me.x - e.x, me.y - e.y) < 120; if (show) { const k = (e.k === 'player' ? e.n : say(e.n)) + (e.k === 'player' ? ` ${e.lvl}` : '') + (ti ? ` · ${say(`⟦${ti.t}⟧`)}` : ''); if (n.nmKey !== k) { n.nm?.destroy(); n.nm = this.add.image(0, 0, this.txt(k, 9, { plate: true, col: ti ? ti.c : e.k === 'player' ? (e.tm === me?.tm ? '#a0f0d8' : '#ff9a8a') : '#ffe8b0' })).setScale(1 / this.zoom).setDepth(70000); n.nmKey = k; } n.nm!.setVisible(true).setPosition(Math.round(e.x), Math.round(e.y - (A ? 66 : 58) - e.z)); } else n.nm?.setVisible(false); void P;
   }
   /** Papers, clocks and photographs on the floor, plus the arrow that points to the next goal. */
   private finds(g: CanvasRenderingContext2D, v: View, P: Profile, t: number, me?: EntV) {
@@ -168,7 +183,7 @@ export class WorldScene extends Phaser.Scene {
     if (e.dn && e.k === 'player') { g.fillStyle = '#fff'; g.strokeStyle = css(0x7ae0a0); g.lineWidth = 3; g.beginPath(); g.arc(x, y + 26, 12, -1.57, -1.57 + ((e.rv ?? 0) / 2) * 6.283); g.stroke(); g.fillRect(x - 1, y + 20, 3, 12); g.fillRect(x - 5, y + 24, 11, 3); }
     if (e.k === 'guardian' && e.enc && (e.s === 'recover' || e.st.some((s) => s[0] === 'stun')) && e.st.some((s) => s[0] === 'vuln' || s[0] === 'stun')) for (let i = 0; i < 3; i++) { const a = t * 5 + i * 2.1; g.fillStyle = '#ffe27a'; const X = x + Math.cos(a) * 12, Y = y + 8 + Math.sin(a) * 4; g.fillRect(X - 2, Y, 5, 1); g.fillRect(X, Y - 2, 1, 5); }
     if (e.k === 'guardian' && e.enc && e.s === 'cast') { const b = Math.abs(Math.sin(t * 9)) * 2; g.fillStyle = '#ff5a4a'; g.fillRect(x - 1, y - 14 - b, 3, 7); g.fillRect(x - 1, y - 5 - b, 3, 2); }
-    if (e.k === 'guardian' && !e.enc) { const lift = this.nodes.get(e.id)?.nm?.visible ? 13 : 0; g.save(); g.translate(0, -lift); const need = FLOORS[v.fl].mandatory.includes(e.sp), won = done(P, e.sp), b = Math.round(Math.sin(t * 4) * 2); if (need && !won) { g.fillStyle = '#180c28'; g.fillRect(x - 3, y - 17 + b, 7, 15); g.fillStyle = '#ffd04a'; g.fillRect(x - 1, y - 15 + b, 3, 7); g.fillRect(x - 1, y - 6 + b, 3, 3); } else if (won) { g.strokeStyle = '#180c28'; g.lineWidth = 5; g.beginPath(); g.moveTo(x - 4, y - 8); g.lineTo(x - 1, y - 5); g.lineTo(x + 5, y - 12); g.stroke(); g.strokeStyle = '#7ae0a0'; g.lineWidth = 2; g.stroke(); } else { g.fillStyle = '#180c28'; g.fillRect(x - 5, y - 11, 12, 6); g.fillStyle = '#a8d8ff'; for (const d of [-4, 0, 4]) g.fillRect(x + d, y - 9 + (Math.sin(t * 5 + d) > 0.4 ? -1 : 0), 2, 2); } g.restore(); }
+    if (e.k === 'guardian' && !e.enc && v.show?.k !== 'rite') { const lift = this.nodes.get(e.id)?.nm?.visible ? 13 : 0; g.save(); g.translate(0, -lift); const need = FLOORS[v.fl].mandatory.includes(e.sp), won = done(P, e.sp), b = Math.round(Math.sin(t * 4) * 2); if (need && !won) { g.fillStyle = '#180c28'; g.fillRect(x - 3, y - 17 + b, 7, 15); g.fillStyle = '#ffd04a'; g.fillRect(x - 1, y - 15 + b, 3, 7); g.fillRect(x - 1, y - 6 + b, 3, 3); } else if (won) { g.strokeStyle = '#180c28'; g.lineWidth = 5; g.beginPath(); g.moveTo(x - 4, y - 8); g.lineTo(x - 1, y - 5); g.lineTo(x + 5, y - 12); g.stroke(); g.strokeStyle = '#7ae0a0'; g.lineWidth = 2; g.stroke(); } else { g.fillStyle = '#180c28'; g.fillRect(x - 5, y - 11, 12, 6); g.fillStyle = '#a8d8ff'; for (const d of [-4, 0, 4]) g.fillRect(x + d, y - 9 + (Math.sin(t * 5 + d) > 0.4 ? -1 : 0), 2, 2); } g.restore(); }
   }
   private label(v: View) {
     const used = new Set<number>(); for (const h of v.haz) { if (!h.l) continue; used.add(h.id); let i = this.labels.get(h.id); if (!i) { const solo = h.st === 'glyphfall' || h.st === 'column'; i = this.add.image(0, 0, this.txt(say(h.l), h.sc ? 17 : solo ? 20 : say(h.l).length < 4 ? 14 : 9.5, { script: !!h.sc, plate: true, wrap: h.st === 'pad' ? 92 : 110 })).setScale(1 / this.zoom).setDepth(75000); this.labels.set(h.id, i); } const up = h.sh === 'c' && (h.st === 'pad' || h.st === 'goal' || h.st === 'leader' || h.st === 'colour'); i.setPosition(h.x, up ? h.y - h.r - 4 - (h.sc ? i.displayHeight / 2 - 6 : 0) : h.y); }
@@ -187,7 +202,7 @@ export class WorldScene extends Phaser.Scene {
   private glow(ps: ProjV[]) { const n = Math.min(ps.length, 60); while (this.glows.length < n) this.glows.push(this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(65000)); this.glows.forEach((g, i) => { const p = ps[i]; if (i < n) g.setVisible(true).setPosition(p.x, p.y).setTint(p.c).setScale((p.r * 4) / 128).setAlpha(0.55); else g.setVisible(false); }); }
   /** A quarter-size darkness layer with soft holes for every light source. */
   private lighting(v: View, L: number, U: number, me?: EntV) {
-    this.dI.setVisible(this.opt.light); if (!this.opt.light) return; const st = v.enc?.arena?.style, [col, a0] = AMBIENT[v.fl] ?? AMBIENT.F1, a = st === 'dark' ? (this.opt.calm ? 0.62 : 0.86) : st === 'finallesson' || st === 'stage' ? 0.6 : st === 'physics' ? 0.5 : a0, g = this.dark.context, W = this.dark.width, H = this.dark.height; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H); g.fillStyle = css(col, a); g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'destination-out';
+    this.dI.setVisible(this.opt.light); if (!this.opt.light) return; const st = v.enc?.arena?.style, [col, a0] = AMBIENT[v.fl] ?? AMBIENT.F1, a = st === 'dark' ? (this.opt.calm ? 0.62 : 0.86) : st === 'finallesson' || st === 'stage' || st === 'ascension' ? 0.6 : st === 'physics' ? 0.5 : a0, g = this.dark.context, W = this.dark.width, H = this.dark.height; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H); g.fillStyle = css(col, a); g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'destination-out';
     const hole = (x: number, y: number, r: number, k: number) => { const X = (x - L) / 4, Y = (y - U) / 4, R = r / 4; if (X < -R || Y < -R || X > W + R || Y > H + R) return; g.globalAlpha = k; g.drawImage(this.glowSrc, X - R, Y - R, R * 2, R * 2); };
     for (const [x, y, r] of this.lamps) hole(x, y, r * 1.5, st === 'dark' ? 0.15 : 0.9); if (me) hole(me.x, me.y - 14, st === 'dark' ? 150 : 210, 0.95); for (const e of v.ents) if (e !== me && (e.k === 'player' || e.enc)) hole(e.x, e.y - 14, 110, 0.7); for (const p of v.projs) hole(p.x, p.y, p.r * 7, 0.7); for (const h of v.haz) hole(h.sh === 'l' ? h.x + (Math.cos(h.a) * h.len) / 2 : h.x, h.sh === 'l' ? h.y + (Math.sin(h.a) * h.len) / 2 : h.y, (h.sh === 'l' ? h.len * 0.7 : h.r) * 1.5, 0.75);
     g.globalAlpha = 1; this.dark.refresh(); this.dI.setPosition(L, U);

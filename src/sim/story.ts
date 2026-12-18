@@ -10,6 +10,7 @@ import type { Enc, Ent, Script, World } from './world.ts';
 import { board, farewell, lines, locker, loreOn, practice, readLore, student, tell } from './plot.ts';
 import { LESSONS } from './lessons.ts';
 import { sweep } from './games.ts';
+import { HOMAGE } from '../data/homage.ts';
 import { AFTER } from '../data/after.ts';
 import { b } from '../data/plot.ts';
 import type { Profile } from './types.ts';
@@ -60,6 +61,7 @@ function* crownStand(P: Profile): Script { if (P.crown) yield { k: 'grade' }; el
 
 function* talkTo(w: World, p: Ent, e: Ent): Script {
   const P = p.prof!, d = e.def!, id = d.id, won = done(P, id);
+  if (P.flags.ivy && !P.flags['iv_' + id]) { P.flags['iv_' + id] = 1; yield tell(d.name, HOMAGE[Object.keys(P.flags).filter((k) => k.startsWith('iv_')).length % HOMAGE.length]); }
   if (id === 'oga' && done(P, 'urnukh')) { if (!P.crown) { yield* ceremony(w, p); return; } const c = yield say('Oga', 'Graduate. How may I help?', 'See my grade', 'Challenge you again', 'Goodbye'); if (c === 0) yield { k: 'grade' }; else if (c === 1) start(w, p, e, 'oga', ['oga']); return; }
   if (id === 'nomluun') { yield* nurse(w, p); return; } if (id === 'cookA' || id === 'cookB') { yield* cooks(w, p, e); return; } if (COUNSEL.includes(id as Counselor)) { yield* counselor(w, p, e, id as Counselor); return; } if (id === 'cleaner') { yield* cleaner(w, p, e); return; }
   if (p.deliver?.to === id) { p.deliver = undefined; P.tasks.task_buyka = 1; REP(P, 'buyka', 2); decide(P, true); gainXp(P, 80); P.coin += 40; w.toast(p, 'Delivered in time! Buyka will hear about it.', 0xa0f0d8); w.refresh(p); counselAch(w, p); yield say(d.name, 'For me? On time, too. Tell Buyka I am impressed.'); return; }
@@ -159,7 +161,7 @@ function* ceremony(w: World, p: Ent): Script {
 
 /** After a won encounter: choose a lesson if this teacher offers one. */
 export function* epilogue(w: World, p: Ent, _id: string): Script {
-  if (p.data.boon) { p.data.boon = 0; const ids = w.lessons(p); if (ids.length) { const c = yield { k: 'boon', ids }, b = ids[c as number] ?? ids[0]; p.prof!.boons.push(b); w.refresh(p); w.ev('level', { x: p.x, y: p.y, id: p.id }); w.onSave(p); } }
+  for (; p.data.boon > 0; ) { p.data.boon--; const ids = w.lessons(p); if (ids.length) { const c = yield { k: 'boon', ids }, b = ids[c as number] ?? ids[0]; p.prof!.boons.push(b); w.refresh(p); w.ev('level', { x: p.x, y: p.y, id: p.id }); w.onSave(p); } }
 }
 
 /** Teachers stay after the encounter. What they say depends on what happened between you. */

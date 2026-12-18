@@ -21,6 +21,8 @@ import { think } from './brain.ts';
 import { plotTick } from './plot.ts';
 import { b, STUDENTS } from '../data/plot.ts';
 import { epilogue, interact, nearest, passBy } from './story.ts';
+import { ascend, capStats, homage, redeem, setTitle, stepShow } from './codes.ts';
+import type { Show } from './codes.ts';
 
 export const T = 32;
 export const NOIN: Input = { mx: 0, my: 0, ax: 0, ay: 0, basic: false, q: false, e: false, r: false, dodge: false, run: false, interact: false };
@@ -29,11 +31,11 @@ export interface Ent {
   id: number; kind: 'player' | 'guardian' | 'npc' | 'add'; sprite: string; name: string; team: 0 | 1 | 2; x: number; y: number; vx: number; vy: number; z: number; r: number; kx: number; ky: number; hp: number; mhp: number; sh: number; shT: number;
   ang: number; dir: 'side' | 'down' | 'up'; flip: boolean; anim: string; at: number; aDur: number; st: Status[]; s: Stats; hitstop: number; scale: number; down: boolean; dead: boolean; gone?: boolean;
   // player
-  pid?: string; prof?: Profile; inp?: Input; cd: Record<string, number>; ep: number; sta: number; busy: number; iframe: number; ui?: { req: UiReq; gen: Script }; ask?: Ask & { cb: (ok: boolean, i: number) => void; timed: boolean }; combo: number; lastKey: string; keyRun: number; move: number; calm: number; nextAmp: number; casts: number; willUsed: boolean; adapt: number; reviveT: number; dodgeHit: boolean; sysT: number; buffer?: Key; bufT: number; regenT: number; hurtT: number; near?: string; look?: string; wear?: import('../art/animals.ts').Look; deliver?: { to: string; t: number; label: string };
+  pid?: string; prof?: Profile; inp?: Input; cd: Record<string, number>; ep: number; sta: number; busy: number; iframe: number; ui?: { req: UiReq; gen: Script }; ask?: Ask & { cb: (ok: boolean, i: number) => void; timed: boolean }; combo: number; lastKey: string; keyRun: number; move: number; calm: number; nextAmp: number; casts: number; willUsed: boolean; adapt: number; reviveT: number; dodgeHit: boolean; sysT: number; buffer?: Key; bufT: number; regenT: number; hurtT: number; near?: string; /** where to go back to after being called to the last examination */ from?: { to: string; tx: number; ty: number }; look?: string; wear?: import('../art/animals.ts').Look; deliver?: { to: string; t: number; label: string };
   // guardian or summoned construct
   def?: GDef; enc?: Enc; state: string; stT: number; phase: number; mem: Record<string, number>; seen: Record<string, number>; data: Record<string, number>; home: [number, number]; owner?: Ent; life: number; ai?: string; atkT: number; dmg: number; lastAb: string; tgt?: Ent; warn?: string; tint?: number; solid?: boolean; hpT: number;
 }
-export interface Enc { id: string; gs: Ent[]; who: Set<Ent>; room: { x: number; y: number; w: number; h: number }; t: number; over: number; won: boolean; n: number; dmgTaken: Map<Ent, number>; asks: number; helpUsed: boolean; foeHelp: boolean; arena?: { style: string; t: number; dur: number }; gravity: number; used: Set<string>; squad: boolean; duel: boolean; startHp: number; hits: Record<string, number>; dodges: number; wrong: number; right: number; final: number; pvp?: { score: [number, number]; goal: number; limit: number; back: Map<Ent, number> } }
+export interface Enc { id: string; gs: Ent[]; who: Set<Ent>; room: { x: number; y: number; w: number; h: number }; t: number; over: number; won: boolean; n: number; dmgTaken: Map<Ent, number>; asks: number; helpUsed: boolean; foeHelp: boolean; arena?: { style: string; t: number; dur: number }; gravity: number; used: Set<string>; squad: boolean; duel: boolean; startHp: number; hits: Record<string, number>; dodges: number; wrong: number; right: number; final: number; /** the last examination: no difficulty setting, code or trick changes it */ fixed?: boolean; home?: Map<Ent, [number, number]>; pvp?: { score: [number, number]; goal: number; limit: number; back: Map<Ent, number> } }
 export interface Haz { id: number; sh: 'c' | 'r' | 'l' | 'k' | 'b'; x: number; y: number; r: number; ang: number; arc: number; len: number; w: number; t: number; delay: number; dur: number; tick: number; next: number; dmg: number; dt: DType; team: 0 | 1 | 2; src?: Ent; style: string; col: number; label?: string; follow?: Ent; st?: [string, number, number][]; kb: number; stun: number; hit: Set<number>; vr: number; pull: number; each?: (e: Ent) => void; end?: () => void; fx?: string; key?: string; enc?: Enc; ok?: boolean; script?: boolean; crit: number; safe?: boolean }
 export interface Proj { id: number; x: number; y: number; ox: number; oy: number; vx: number; vy: number; ang: number; r: number; t: number; life: number; dmg: number; dt: DType; team: 0 | 1 | 2; src?: Ent; tex: string; txt?: string; col: number; pierce: number; bounce: number; home: number; path?: (t: number, p: Proj) => [number, number]; st?: [string, number, number][]; kb: number; hit: Set<number>; boom?: (p: Proj) => void; spin: number; scale: number; key?: string; enc?: Enc; back?: boolean; crit: number; thru?: boolean; data_?: boolean }
 export interface Ev { e: string; x?: number; y?: number; v?: number; s?: string; c?: number; to?: string; id?: number; /** a second line, such as the explanation of an answer */ d?: string }
@@ -48,6 +50,12 @@ export class World {
   /** Set by the host so a floor change can move the player to another World. */
   onTravel: (p: Ent, s: { to: string; tx: number; ty: number }) => void = () => {};
   onSave: (p: Ent) => void = () => {};
+  /** A celebration or ceremony that fills this floor. */
+  show?: Show;
+  /** Every floor that belongs to the same game: just this one when playing alone, all floors of the room on the server. */
+  peers: () => World[] = () => [this];
+  /** Brings teammates from other floors here. */
+  gather: (p: Ent) => void = () => {};
   constructor(floor: string, rnd: () => number = Math.random) {
     this.f = FLOORS[floor]; this.rnd = rnd; this.w = this.f.w; this.h = this.f.h; this.solid = new Uint8Array(this.w * this.h).fill(1); this.roomAt = new Uint8Array(this.w * this.h);
     this.f.rooms.forEach((r, i) => { for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) { this.solid[y * this.w + x] = 0; this.roomAt[y * this.w + x] = i + 1; } });
@@ -107,9 +115,10 @@ export class World {
       if (e.prof) { if (cat === 'silence' && e.prof.animal === 'temee') m *= 0.5; if (cat === 'mental' && e.prof.animal === 'togoruu') m *= 0.4; if (cat === 'mental') m *= 1 - Math.min(0.35, e.s.focus / 260); }
       if (e.kind === 'guardian') m *= k === 'stun' ? (e.def!.diff >= 8 ? 0.55 : 0.75) : 0.8; dur *= m;
     }
+    if (this.encOf(e)?.fixed) { if (k === 'inv') dur = Math.min(dur, 1.2); else if (k === 'stun' && e.kind === 'guardian') { if ((e.data.stunCd ?? 0) > this.t) return; dur = Math.min(0.6, dur); } }
     const o = this.has(e, k);
     if (cat === 'mark') { if (o) { o.v = Math.min(8, o.v + (v || 1)); o.dur = Math.max(o.dur - o.t, dur); o.t = 0; } else e.st.push({ k, t: 0, dur, v: v || 1 }); return; }
-    if (k === 'stun' && e.kind === 'guardian') { if ((e.data.stunCd ?? 0) > this.t) return; e.data.stunCd = this.t + dur + 3.5; this.interruptCast(e); }
+    if (k === 'stun' && e.kind === 'guardian') { if ((e.data.stunCd ?? 0) > this.t) return; e.data.stunCd = this.t + dur + (e.enc?.fixed ? 9 : 3.5); this.interruptCast(e); }
     if (o) { o.dur = Math.max(o.dur - o.t, dur); o.t = 0; o.v = Math.max(o.v, v); } else e.st.push({ k, t: 0, dur, v, src: src?.id });
     if (k === 'stun' && e.kind === 'player') { e.busy = Math.max(e.busy, dur); this.cancel(e); }
   }
@@ -133,7 +142,7 @@ export class World {
   damage(src: Ent | undefined, d: Ent, amt: number, dt: DType, o: { kb?: number; ang?: number; st?: [string, number, number][]; stun?: number; key?: string; crit?: number } = {}): number {
     if (d.dead || d.down || d.hp <= 0 || d.state === 'surrender' || d.team === 2) return 0;
     if (d.iframe > 0 || this.has(d, 'inv')) { if (d.prof && !d.dodgeHit) this.perfectDodge(d); return 0; }
-    const enc = this.encOf(d); let v = amt; const P = src?.prof;
+    const enc = this.encOf(d); let v = amt; const P = src?.prof; if (d.def && enc?.fixed && (!src || !enc.who.has(src) && src.kind === 'player')) return 0;
     if (src) v *= this.mul(src, 'out'); v *= this.mul(d, 'in');
     let crit = false; if (P && (this.rnd() < src!.s.crit + (o.crit ?? 0))) { crit = true; v *= 1 + src!.s.critD; }
     if (crit && P!.boons.includes('precise')) src!.ep = Math.min(src!.s.ep, src!.ep + 5);
@@ -148,7 +157,7 @@ export class World {
       if (P?.talents.includes('tri2') && (d.state === 'recover' || this.has(d, 'stun'))) v *= 1.25;
     }
     if (d.data.resist) v *= 1 - d.data.resist; if (P && d.prof) v *= 0.42;
-    v = Math.max(1, v * (0.94 + this.rnd() * 0.12));
+    v = Math.max(1, v * (0.94 + this.rnd() * 0.12)); if (d.def && enc?.fixed) { v = this.fairHit(d, v, enc.n); if (v <= 0) return 0; }
     if (d.sh > 0) { const a = Math.min(d.sh, v); d.sh -= a; v -= a; if (a > 0) this.ev('num', { x: d.x + 8, y: d.y - 34, v: Math.round(a), c: 0x9ac0ff, s: 's' }); if (d.sh <= 0) this.ev('fx', { s: 'shieldbreak', x: d.x, y: d.y }); }
     if (d.prof) {
       if (dt === 'elem' && d.prof.animal === 'yangir') d.adapt = Math.min(0.24, d.adapt + 0.04);
@@ -169,6 +178,11 @@ export class World {
     if (d.prof && d.hp > 0 && d.hp < d.mhp * 0.3 && enc && d.prof.boons.includes('stubborn') && d.data.stub !== enc.startHp) { d.data.stub = enc.startHp; this.heal(d, d.mhp * 0.25); this.ev('fx', { s: 'will', x: d.x, y: d.y }); }
     if (d.hp <= 0) { d.hp = 0; this.fall(d, src); }
     return v;
+  }
+  /** The Final Examiner cannot be deleted by one huge number: a blow, a second and a phase each have a ceiling. */
+  private fairHit(g: Ent, v: number, n: number) {
+    const open = this.has(g, 'vuln') ? 1.7 : 1, D = g.data, left = g.hp - (g.def!.phases?.[g.phase]?.at ?? 0) * g.mhp * 0.9999; if (!((D.capT ?? -9) > this.t - 1)) { D.capT = this.t; D.capV = 0; }
+    v = Math.min(v, g.mhp * 0.016 * open / n ** 0.5, Math.max(0, g.mhp * 0.034 * open - D.capV), Math.max(0, left)); D.capV += v; return g.state === 'intro' || g.state === 'phase' ? 0 : v;
   }
   /** Count hits that follow each other quickly, and let lessons react to them. */
   private chain(p: Ent, d: Ent, key: string) {
@@ -192,6 +206,7 @@ export class World {
     const enc = this.encOf(d);
     if (d.kind === 'player') { d.down = true; this.cancel(d); d.ask = undefined; this.play(d, 'defeat', 99); this.ev('sfx', { s: 'down', x: d.x, y: d.y }); if (!enc) this.revive(d, 0.5); else if (enc.pvp) { enc.pvp.score[d.team === 0 ? 1 : 0]++; enc.pvp.back.set(d, 3.5); if (src?.prof) this.toast(undefined, `${src.name} outplayed ${d.name}`, 0xffe27a); } return; }
     if (d.kind === 'add') { d.dead = true; this.ev('poof', { x: d.x, y: d.y, s: d.sprite, c: d.tint }); if (src?.prof) { src.prof.kills++; src.ep = Math.min(src.s.ep, src.ep + 12); gainXp(src.prof, 2); if (this.rnd() < 0.16) this.heal(src, src.mhp * 0.06); } this.dieHook(d, src); return; }
+    if (d.def && enc?.fixed) { if (d.phase < (d.def.phases?.length ?? 0)) { d.hp = 1; return; } d.state = 'surrender'; d.team = 2; this.cancel(d); d.z = 0; this.play(d, 'surrender', 99); this.ev('sfx', { s: 'surrender', x: d.x, y: d.y }); for (const p of enc.who) p.prof!.kills++; ascend(this, enc); return; }
     if (d.def && enc) {
       // The principal never falls to an ordinary blow: the Final Lesson decides it.
       if (d.def.id === 'urnukh' && !enc.final) { d.hp = 1; enc.final = 1; this.cancel(d); this.clearAttacks(enc); d.state = 'cast'; this.run(d, d.def.finale!(new Cast(this, d, enc)), enc); return; }
@@ -207,29 +222,29 @@ export class World {
     const r = this.roomOf(x, y)!; if (r.w <= 30 && r.h <= 24) return { x: r.x * T, y: r.y * T, w: r.w * T, h: r.h * T };
     const hw = Math.min(r.w, 22), hh = Math.min(r.h, 15), tx = Math.floor(x / T), ty = Math.floor(y / T), X = Math.max(r.x, Math.min(r.x + r.w - hw, tx - (hw >> 1))), Y = Math.max(r.y, Math.min(r.y + r.h - hh, ty - (hh >> 1))); return { x: X * T, y: Y * T, w: hw * T, h: hh * T };
   }
-  begin(id: string, guards: string[], opt: { squad?: boolean; duel?: boolean } = {}): Enc | undefined {
-    const gs = guards.map((g) => this.ents.find((e) => e.def?.id === g)!).filter(Boolean); if (!gs.length || gs.some((g) => g.enc)) return;
-    const room = this.arenaFor(gs[0].x, gs[0].y), who = new Set(this.players.filter((p) => !p.down && !this.encOf(p) && p.x > room.x - 8 && p.x < room.x + room.w + 8 && p.y > room.y - 8 && p.y < room.y + room.h + 8)); if (!who.size) return;
-    const n = who.size, lead = [...who][0].prof!, dk = { story: 0.7, normal: 1, master: 1.12 }[lead.diff] * (1 + lead.ngp * 0.35), hk = { story: 0.55, normal: 1, master: 1.2 }[lead.diff] * (1 + lead.ngp * 0.2);
-    const enc: Enc = { id, gs, who, room, t: 0, over: 0, won: false, n, dmgTaken: new Map(), asks: 0, helpUsed: false, foeHelp: false, gravity: 1, used: new Set(), squad: !!opt.squad, duel: !!opt.duel, startHp: 0, hits: {}, dodges: 0, wrong: 0, right: 0, final: 0 }; enc.startHp = this.t;
+  begin(id: string, guards: string[], opt: { squad?: boolean; duel?: boolean; fixed?: boolean; room?: Enc['room']; who?: Set<Ent> } = {}): Enc | undefined {
+    const gs = guards.map((g) => this.ents.find((e) => e.def?.id === g && !e.dead)!).filter(Boolean); if (!gs.length || gs.some((g) => g.enc) || this.encs.some((e) => e.fixed) || this.show?.k === 'rite') return;
+    const room = opt.room ?? this.arenaFor(gs[0].x, gs[0].y), who = opt.who ?? new Set(this.players.filter((p) => !p.down && !this.encOf(p) && p.x > room.x - 8 && p.x < room.x + room.w + 8 && p.y > room.y - 8 && p.y < room.y + room.h + 8)); if (!who.size) return;
+    const n = who.size, lead = [...who][0].prof!, dk = opt.fixed ? 1 : { story: 0.7, normal: 1, master: 1.12 }[lead.diff] * (1 + lead.ngp * 0.35), hk = opt.fixed ? 1 : { story: 0.55, normal: 1, master: 1.2 }[lead.diff] * (1 + lead.ngp * 0.2);
+    const enc: Enc = { id, gs, who, room, t: 0, over: 0, won: false, n, dmgTaken: new Map(), asks: 0, helpUsed: !!opt.fixed, foeHelp: !!opt.fixed, fixed: opt.fixed, gravity: 1, used: new Set(), squad: !!opt.squad, duel: !!opt.duel, startHp: 0, hits: {}, dodges: 0, wrong: 0, right: 0, final: 0 }; enc.startHp = this.t;
     // Learning from defeat: each real loss makes the next attempt at the same guardian 6% easier until it is won.
-    const ease = Math.min(...[...who].map((p) => (p.prof!.done[id]?.wins ? 0 : Math.min(p.prof!.diff === 'master' ? 3 : 6, Number(p.prof!.flags['l_' + id] ?? 0))))) * 0.06; if (ease) this.toast(undefined, `You learned from last time. This guardian is ${Math.round(ease * 100)}% easier.`, 0xa0f0d8);
+    const ease = opt.fixed ? 0 : Math.min(...[...who].map((p) => (p.prof!.done[id]?.wins ? 0 : Math.min(p.prof!.diff === 'master' ? 3 : 6, Number(p.prof!.flags['l_' + id] ?? 0))))) * 0.06; if (ease) this.toast(undefined, `You learned from last time. This guardian is ${Math.round(ease * 100)}% easier.`, 0xa0f0d8);
     for (const g of gs) {
-      const d = g.def!, pre = Math.max(0, ...[...who].map((p) => Number(p.prof!.flags['pre_' + id] ?? 0))), k = (opt.squad ? 0.72 : 1) * (opt.duel ? 0.6 : 1) * (1 - ease) * (1 - pre * 0.003);
+      const d = g.def!, pre = opt.fixed ? 0 : Math.max(0, ...[...who].map((p) => Number(p.prof!.flags['pre_' + id] ?? 0))), k = (opt.squad ? 0.72 : 1) * (opt.duel ? 0.6 : 1) * (1 - ease) * (1 - pre * 0.003);
       g.enc = enc; g.team = 1; g.state = 'intro'; g.stT = 1.1; g.phase = 0; g.mem = {}; g.seen = {}; g.data = {}; g.cd = { ult: 6.5, s1: 1.2, s2: 3.2, xtra: 5 }; g.st = []; g.s = { ...computeZero(), atk: d.atk * (1 - ease) * hk * Math.min(1.55, 1 + 0.12 * (n - 1)), def: d.defn, mres: d.mres, spd: d.spd, crit: 0, focus: 40 };
       // Health grows almost with the team and hits get a little heavier; extra players also bring extra shots, summons and puzzles.
       g.mhp = g.hp = Math.round(d.hp * k * dk * (1 + 0.95 * (n - 1))); g.sh = 0; g.scale = 1; g.home = [g.x, g.y]; this.play(g, 'talk', 1.6);
     }
-    for (const p of who) { p.hp = p.mhp; p.ep = Math.max(p.ep, 50); p.sta = p.s.sta; p.st = p.st.filter((s) => STATUS[s.k][1] === 'buff' || s.k === 'cleanliness'); p.willUsed = false; p.adapt = 0; p.casts = 0; p.calm = 0; p.ui = undefined; p.nextAmp = 0; p.data.hits = 0; p.combo = 0; if (p.prof!.boons.includes('prepared')) { p.ep = p.s.ep; this.shield(p, p.mhp * 0.2, 12); } const rec = (p.prof!.done[id] ??= { wins: 0, tries: 0, best: 0 }); rec.tries++; if (gs.some((g) => g.def!.house?.includes(p.prof!.animal))) this.status(p, 'authority', 999, 1); this.uniformCheck(p); }
+    for (const p of who) { if (opt.fixed) { p.data.team = p.team; p.team = 0; p.data.snack = 0; p.st = []; p.s = capStats(computeStats(p.prof!)); p.mhp = p.s.hp; p.sh = 0; } p.hp = p.mhp; p.ep = Math.max(p.ep, 50); p.sta = p.s.sta; p.st = p.st.filter((s) => STATUS[s.k][1] === 'buff' || s.k === 'cleanliness'); p.willUsed = false; p.adapt = 0; p.casts = 0; p.calm = 0; p.ui = undefined; p.nextAmp = 0; p.data.hits = 0; p.combo = 0; if (p.prof!.boons.includes('prepared')) { p.ep = p.s.ep; this.shield(p, p.mhp * 0.2, 12); } const rec = (p.prof!.done[id] ??= { wins: 0, tries: 0, best: 0 }); rec.tries++; if (gs.some((g) => g.def!.house?.includes(p.prof!.animal))) this.status(p, 'authority', 999, 1); this.uniformCheck(p); }
     this.encs.push(enc); const g = gs[0], own = [...who].some((p) => g.def!.house?.includes(p.prof!.animal)); this.ev('boss', { s: opt.squad ? 'The Guardian Squad' : g.def!.name, id: g.id }); this.say(g, own && g.def!.lines.house ? g.def!.lines.house : g.def!.lines.intro); for (const x of gs) x.def!.hooks?.start?.(new Cast(this, x, enc)); return enc;
   }
   say(e: Ent, s: string) { this.ev('say', { id: e.id, s, x: e.x, y: e.y }); }
   clearAttacks(enc: Enc) { this.haz = this.haz.filter((h) => h.enc !== enc); this.projs = this.projs.filter((p) => p.enc !== enc); for (const e of this.ents) if (e.kind === 'add' && e.enc === enc) { e.dead = true; this.ev('poof', { x: e.x, y: e.y, s: e.sprite }); } for (const g of enc.gs) this.cancel(g); for (const p of enc.who) p.ask = undefined; enc.arena = undefined; enc.gravity = 1; }
   win(enc: Enc, how?: string) {
-    if (enc.over) return; enc.over = 3.2; enc.won = true; this.clearAttacks(enc); const g = enc.gs[enc.gs.length - 1]; this.ev('win', { s: g.def!.name, id: g.id }); this.say(g, g.def!.lines.win);
+    if (enc.over || enc.fixed) return; enc.over = 3.2; enc.won = true; this.clearAttacks(enc); const g = enc.gs[enc.gs.length - 1]; this.ev('win', { s: g.def!.name, id: g.id }); this.say(g, g.def!.lines.win);
     for (const p of enc.who) { this.reward(p, enc, how); this.owe(p, enc.id); }
   }
-  private owe(p: Ent, id: string) { if (BOON_AFTER.has(id) && !p.prof!.flags['b_' + id]) { p.prof!.flags['b_' + id] = 1; p.data.boon = 1; } }
+  owe(p: Ent, id: string) { if (BOON_AFTER.has(id) && !p.prof!.flags['b_' + id]) { p.prof!.flags['b_' + id] = 1; p.data.boon = (p.data.boon ?? 0) + 1; } }
   /** Passing a teacher without a fight: a lesson, a game or a race. */
   passed(p: Ent, g: Ent, how: string, score: number) {
     const id = g.def!.id, rec = (p.prof!.done[id] ??= { wins: 0, tries: 0, best: 0 }); rec.tries++; const enc: Enc = { id, gs: [g], who: new Set([p]), room: this.arenaFor(g.x, g.y), t: 0, over: 1, won: true, n: 1, dmgTaken: new Map(), asks: 0, helpUsed: true, foeHelp: true, gravity: 1, used: new Set(), squad: false, duel: false, startHp: 0, hits: {}, dodges: 0, wrong: 0, right: 0, final: 0 };
@@ -254,7 +269,16 @@ export class World {
     if (enc.over) return; enc.over = 2.6; this.clearAttacks(enc); const g = enc.gs.find((x) => x.state !== 'surrender') ?? enc.gs[0]; for (const x of enc.gs) { x.state = 'talk'; x.team = 2; x.z = 0; this.play(x, 'talk', 2.4); } this.say(g, g.def!.lines.lose); this.ev('lose', { s: g.def!.name });
     if (enc.t > 20) for (const p of enc.who) { const P = p.prof!, k = 'l_' + enc.id, xp = Math.round(g.def!.xp * 0.2); P.flags[k] = Number(P.flags[k] ?? 0) + 1; const up = gainXp(P, xp); this.refresh(p); this.toast(p, `+${xp} XP for trying`, 0xffe27a); if (up) this.ev('level', { v: P.lvl, to: p.pid, x: p.x, y: p.y }); if (!P.inv.bandage) { addItem(P, 'bandage', 2); this.toast(p, 'Nomluun left two cups of herbal tea for you.', 0xa0f0d8); } this.onSave(p); }
   }
+  /** Puts a fight away as if it had not started: nobody wins, nobody loses. */
+  callOff(enc: Enc) {
+    this.clearAttacks(enc); for (const g of enc.gs) { g.enc = undefined; g.team = 2; g.state = 'idle'; g.st = []; g.sh = 0; g.z = 0; g.scale = 1; g.hp = g.mhp; g.x = g.home[0]; g.y = g.home[1]; this.play(g, 'idle', 0); }
+    for (const p of enc.who) { this.cancel(p); if (p.down) this.revive(p, 1); const r = p.prof!.done[enc.id]; if (r && !enc.pvp && !enc.over) { r.tries--; if (!r.tries && !r.wins) delete p.prof!.done[enc.id]; } } this.encs = this.encs.filter((e) => e !== enc);
+  }
   private close(enc: Enc) {
+    if (enc.fixed) {
+      for (const g of enc.gs) { g.dead = true; g.enc = undefined; this.ev('fx', { s: 'vanish', x: g.x, y: g.y }); this.ev('poof', { x: g.x, y: g.y, c: 0xffe8a0 }); } enc.home?.forEach(([x, y], e) => { e.x = x; e.y = y; }); this.encs = this.encs.filter((e) => e !== enc);
+      for (const p of enc.who) { if (p.down) this.revive(p, 1); p.team = (p.data.team ?? 0) as 0 | 1; p.st = p.st.filter((s) => STATUS[s.k][1] === 'buff'); this.refresh(p); p.hp = p.mhp; if (!enc.won && p.from) { const f = p.from; p.from = undefined; this.onTravel(p, f); } } return;
+    }
     for (const g of enc.gs) { g.enc = undefined; g.team = 2; g.state = 'idle'; g.st = []; g.sh = 0; g.z = 0; g.scale = 1; g.hp = g.mhp; g.x = g.home[0]; g.y = g.home[1]; this.play(g, 'idle', 0); this.face(g, Math.PI / 2); }
     for (const p of enc.who) { if (p.down) this.revive(p, 1); p.hp = p.mhp; p.st = p.st.filter((s) => STATUS[s.k][1] === 'buff' || s.k === 'cleanliness'); if (!enc.won) { p.x = Math.max(enc.room.x + 24, Math.min(enc.room.x + enc.room.w - 24, enc.gs[0].home[0])); p.y = Math.min(enc.room.y + enc.room.h - 40, enc.gs[0].home[1] + 150); } if (this.blocked(p.x, p.y, p.r)) { p.x = enc.gs[0].home[0]; p.y = enc.gs[0].home[1] + 56; } }
     this.encs = this.encs.filter((e) => e !== enc); this.after(enc);
@@ -265,13 +289,13 @@ export class World {
   lessons(p: Ent): string[] { const l = Object.keys(BOONS).filter((b) => !p.prof!.boons.includes(b)), o: string[] = []; while (o.length < 3 && l.length) o.push(l.splice(Math.floor(this.rnd() * l.length), 1)[0]); return o; }
   ach(p: Ent, id: string) { const P = p.prof!; if (P.ach.includes(id)) return; P.ach.push(id); this.ev('ach', { to: p.pid, s: ACHIEVEMENTS[id][0] }); }
   uniformCheck(p: Ent) { const P = p.prof!; P.uniform = isUniform(P); if (P.uniform || this.f.id === 'F1' || this.f.id === 'B1' || this.f.id === 'OUT') p.st = p.st.filter((s) => s.k !== 'cleanliness'); }
-  refresh(p: Ent) { const k = p.hp / p.mhp; p.s = computeStats(p.prof!); p.mhp = p.s.hp; p.hp = Math.min(p.mhp, Math.max(1, k * p.mhp)); this.uniformCheck(p); }
+  refresh(p: Ent) { const k = p.hp / p.mhp; p.s = computeStats(p.prof!); if (this.encOf(p)?.fixed) capStats(p.s); p.mhp = p.s.hp; p.hp = Math.min(p.mhp, Math.max(1, k * p.mhp)); this.uniformCheck(p); }
 
   // ---- questions -----------------------------------------------------------------------------
   /** Ask one player, live, while the battle continues. */
   ask(p: Ent, s: Subject, title: string, dur: number, cb: (ok: boolean, i: number) => void, q?: Q) {
-    const P = p.prof!; q ??= pick(s, tierOf(P), this.rnd, { mem: P.q, used: this.encOf(p)?.used, drop: P.diff === 'story' ? 1 : 0 }); const social = P.animal === 'irves' && (['comm', 'dilemma', 'life', 'social'] as Subject[]).includes(s);
-    dur *= (1 + Math.min(0.4, p.s.focus / 160)) * (social ? 1.25 : 1) * { story: 1.8, normal: 1.1, master: 0.85 }[P.diff]; p.ask = { id: this.ids++, q, t: 0, dur, title, cb, timed: true }; this.ev('sfx', { s: 'ask', to: p.pid });
+    const P = p.prof!, fixed = this.encOf(p)?.fixed; q ??= pick(s, fixed ? 3 : tierOf(P), this.rnd, { mem: P.q, used: this.encOf(p)?.used, drop: P.diff === 'story' && !fixed ? 1 : 0 }); const social = P.animal === 'irves' && (['comm', 'dilemma', 'life', 'social'] as Subject[]).includes(s);
+    dur *= (1 + Math.min(0.4, p.s.focus / 160)) * (social ? 1.25 : 1) * (fixed ? 1 : { story: 1.8, normal: 1.1, master: 0.85 }[P.diff]); p.ask = { id: this.ids++, q, t: 0, dur, title, cb, timed: true }; this.ev('sfx', { s: 'ask', to: p.pid });
   }
   scored(p: Ent, s: Subject, ok: boolean, q?: Q) {
     const P = p.prof!, e = (P.edu[s] ??= [0, 0]); e[1]++; if (ok) e[0]++; if (['comm', 'dilemma', 'life', 'reflect', 'plan'].includes(s)) { P.decisions[1]++; if (ok) P.decisions[0]++; }
@@ -289,13 +313,15 @@ export class World {
       case 'answer': if (p.ask && p.ask.id === c.id && !p.ask.pads) { const a = p.ask; p.ask = undefined; const ok = isRight(a.q, c.i); this.scored(p, a.q.s, ok, a.q); a.cb(ok, c.i); } break;
       case 'equip': { const it = ITEMS[c.id]; if (it?.slot && P.inv[c.id] > 0 && !fight) { P.equip[it.slot] = c.id; this.refresh(p); } break; }
       case 'unequip': if (!fight) { delete P.equip[c.slot as Slot]; this.refresh(p); } break;
-      case 'use': { const it = ITEMS[c.id]; if (!it?.use || !(P.inv[c.id] > 0) || p.down || (p.cd.item ?? 0) > 0) break; P.inv[c.id]--; p.cd.item = 6; if (it.use === 'heal') this.heal(p, p.mhp * 0.35); else if (it.use === 'energy') p.ep = Math.min(p.s.ep, p.ep + 50); else { this.cleanse(p); this.status(p, 'calm', 8); } this.ev('fx', { s: 'item', x: p.x, y: p.y }); break; }
+      case 'use': { const it = ITEMS[c.id]; if (!it?.use || !(P.inv[c.id] > 0) || p.down || (p.cd.item ?? 0) > 0) break; if (fight?.fixed) { if ((p.data.snack ?? 0) >= 3) { this.toast(p, b('Шалгалтын үеэр гурваас илүү зүйл хэрэглэж болохгүй.¦Only three items are allowed during the examination.'), 0xffb0a0); break; } p.data.snack = (p.data.snack ?? 0) + 1; for (const g of fight.gs) g.def!.hooks?.saw?.(new Cast(this, g, fight), p, 'item'); } P.inv[c.id]--; p.cd.item = 6; if (it.use === 'heal') this.heal(p, p.mhp * 0.35); else if (it.use === 'energy') p.ep = Math.min(p.s.ep, p.ep + 50); else { this.cleanse(p); this.status(p, 'calm', 8); } this.ev('fx', { s: 'item', x: p.x, y: p.y }); break; }
       case 'up': if (P.sp > 0 && P.up[c.k] < 5 && c.k in P.up) { P.sp--; P.up[c.k]++; this.ev('sfx', { s: 'level', to: p.pid }); } break;
       case 'talent': if (P.sp >= 2 && !P.talents.includes(c.id) && Object.values(CLASSES).some((k) => k.talents.some((t) => t.id === c.id))) { P.sp -= 2; P.talents.push(c.id); this.refresh(p); this.ev('sfx', { s: 'level', to: p.pid }); } break;
       case 'look': { const ok = (v: string | undefined, t: object) => (v && v in t && P.owned.includes(v) ? v : undefined); P.look = { outfit: ok(c.look.outfit, OUTFITS), shoes: ok(c.look.shoes, SHOES), hat: ok(c.look.hat, HATS), scarf: ok(c.look.scarf, SCARVES) }; this.uniformCheck(p); break; }
       case 'buy': { const it = ITEMS[c.id]; if (it?.price && SHOP.includes(c.id) && P.coin >= it.price && p.ui?.req.k === 'shop') { P.coin -= it.price; addItem(P, c.id); this.ev('sfx', { s: 'coin', to: p.pid }); } break; }
       case 'cls': if (c.id in CLASSES && !fight) { P.cls = c.id; this.refresh(p); } break;
-      case 'warp': { const t = FLOORS[c.floor], o = [...FLOOR_ORDER], k = o.indexOf(c.floor); if (!t || k < 0 || c.floor === this.f.id || this.encOf(p) || p.ui || p.data.game || p.deliver) break; if (!open(P, c.floor)) { this.toast(p, b('Энэ давхар хараахан нээгдээгүй.¦This floor is not open yet.'), 0xffb0a0); break; } const oga = c.floor === 'F1' && P.done.urnukh?.wins && !P.crown ? t.npcs.find((n) => n.g === 'oga') : undefined; this.onTravel(p, oga ? { to: 'F1', tx: oga.x, ty: oga.y + 3 } : { to: c.floor, tx: t.spawn[0], ty: t.spawn[1] }); break; }
+      case 'warp': { const t = FLOORS[c.floor], o = [...FLOOR_ORDER], k = o.indexOf(c.floor); if (!t || k < 0 || c.floor === this.f.id || this.encOf(p) || p.ui || p.data.game || p.deliver || this.show?.k === 'rite') break; if (!open(P, c.floor)) { this.toast(p, b('Энэ давхар хараахан нээгдээгүй.¦This floor is not open yet.'), 0xffb0a0); break; } const oga = c.floor === 'F1' && P.done.urnukh?.wins && !P.crown ? t.npcs.find((n) => n.g === 'oga') : undefined; this.onTravel(p, oga ? { to: 'F1', tx: oga.x, ty: oga.y + 3 } : { to: c.floor, tx: t.spawn[0], ty: t.spawn[1] }); break; }
+      case 'code': redeem(this, p, c.s); break;
+      case 'title': setTitle(P, c.id); break;
       case 'giveup': if (fight && !fight.pvp && fight.who.size === 1) this.lose(fight); break;
     }
     this.onSave(p);
@@ -326,10 +352,10 @@ export class World {
       if (e.kind !== 'player' && e.team === 1 && e.state !== 'surrender') think(this, e, dt); else if (e.kind === 'guardian' && !e.enc) this.wander(e, dt);
       this.stepBody(e, dt);
     }
-    this.stepProj(dt); this.stepHaz(dt); this.ents = this.ents.filter((e) => !e.dead);
-    for (const p of this.players) { p.prof!.x = p.x; p.prof!.y = p.y; p.prof!.time += dt; const n = nearest(this, p); p.near = this.encOf(p) ? undefined : n?.label; passBy(this, p); }
+    this.stepProj(dt); this.stepHaz(dt); stepShow(this, dt); this.ents = this.ents.filter((e) => !e.dead);
+    for (const p of this.players) { p.prof!.x = p.x; p.prof!.y = p.y; p.prof!.time += dt; const n = nearest(this, p); p.near = this.encOf(p) || this.show?.k === 'rite' ? undefined : n?.label; if (!this.show) { passBy(this, p); homage(this, p, dt); } }
   }
-  private wander(g: Ent, _dt: number) { const p = this.players.find((q) => Math.hypot(q.x - g.x, q.y - g.y) < 110); if (p) this.face(g, Math.atan2(p.y - g.y, p.x - g.x)); if (g.anim !== 'idle' && g.at > g.aDur && g.state !== 'surrender') this.play(g, 'idle', 0); }
+  private wander(g: Ent, _dt: number) { if ((g.data.bow ?? 0) > this.t || g.data.cameo) return; const p = this.players.find((q) => Math.hypot(q.x - g.x, q.y - g.y) < 110); if (p) this.face(g, Math.atan2(p.y - g.y, p.x - g.x)); if (g.anim !== 'idle' && g.at > g.aDur && g.state !== 'surrender') this.play(g, 'idle', 0); }
   private stepBody(e: Ent, dt: number) {
     if (e.hitstop > 0) { e.hitstop -= dt; return; }
     e.at += dt; e.hpT += dt; if (e.shT > 0 && (e.shT -= dt) <= 0) e.sh = 0;
@@ -344,7 +370,7 @@ export class World {
     for (const k in p.cd) if (p.cd[k] > 0) p.cd[k] -= dt * (this.has(p, 'cdUp') && k !== 'item' ? 0.65 : 1);
     if (p.iframe > 0) { p.iframe -= dt; if (p.iframe <= 0) p.dodgeHit = false; } p.calm += dt; p.hurtT += dt; if (p.bufT > 0) p.bufT -= dt; else p.buffer = undefined;
     if ((p.data.hitT ?? 0) < this.t - 2.6) p.data.hits = 0; p.ep = Math.min(s.ep, p.ep + dt * 5 * (1 + s.epRegenP) * (this.has(p, 'epDown') ? 0.35 : 1) * (this.has(p, 'tummy') ? 0.6 : 1));
-    if ((p.data.plot = (p.data.plot ?? 0) + dt) > 0.8) { p.data.plot = 0; plotTick(this, p); }
+    if ((p.data.plot = (p.data.plot ?? 0) + dt) > 0.8) { p.data.plot = 0; if (!this.show) plotTick(this, p); }
     if (p.deliver && !p.deliver.to) p.deliver.t = Math.max(0, p.deliver.t - dt); else if (p.deliver && (p.deliver.t -= dt) <= 0) { this.toast(p, 'You ran out of time for the delivery.', 0xff9a8a); P.flags.late = 1; p.deliver = undefined; }
     if (p.ask) { p.ask.t += dt; if (p.ask.t >= p.ask.dur && !p.ask.pads) { const a = p.ask; p.ask = undefined; this.scored(p, a.q.s, false, a.q); a.cb(false, -1); } }
     if (P.animal === 'mazaalai' && enc && (p.sysT += dt) > 8) { p.sysT = 0; if (this.cleanse(p, 1, 'digi')) this.toast(p, 'System Recovery', 0x2ee6a8); else p.ep = Math.min(s.ep, p.ep + 6); }
@@ -354,7 +380,7 @@ export class World {
       const h = this.players.find((q) => q !== p && !q.down && q.inp!.interact && Math.hypot(q.x - p.x, q.y - p.y) < 46); if (h && enc) { p.reviveT += dt; if (p.reviveT > 2) { p.reviveT = 0; this.revive(p, 0.4); this.ach(h, 'team'); } } else p.reviveT = 0; return;
     }
     if (p.hitstop > 0) return; if (p.busy > 0) p.busy -= dt;
-    if (p.ui) { if (p.anim === 'walk' || p.anim === 'run') this.play(p, 'idle', 0); return; }
+    if (p.ui || (this.show?.k === 'rite' && this.show.who.has(p))) { if (p.anim === 'walk' || p.anim === 'run') this.play(p, 'idle', 0); return; }
     let mx = i.mx, my = i.my; const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; } if (this.has(p, 'confuse')) { mx = -mx; my = -my; }
     const aim = Math.hypot(i.ax, i.ay) > 0.01 ? Math.atan2(i.ay, i.ax) : l > 0.1 ? Math.atan2(my, mx) : p.ang;
     // dodge cancels attack recovery
@@ -389,7 +415,7 @@ export class World {
   private houseCombo(p: Ent): number { const a = p.prof!.animal; this.ev('combo', { x: p.x, y: p.y, s: COMBO[a].name, to: p.pid, c: HOUSES[a].accent }); if (a === 'temee') this.shield(p, p.mhp * 0.12, 5); else if (a === 'mazaalai') this.heal(p, p.mhp * 0.05); else if (a === 'tsaabuga') p.sta = Math.min(p.s.sta, p.sta + 40); else if (a === 'togoruu') p.ep = Math.min(p.s.ep, p.ep + 10); return a === 'bukhun' || a === 'irves' ? 1 : a === 'moose' ? 0.3 : 0.1; }
   /** Optional friendly match between student teams. Damage is reduced and nobody loses progress. */
   beginPvp(goal = 7, limit = 180): Enc | undefined {
-    const g = this.f.rooms.find((r) => r.id === 'gym'), who = new Set(this.players); if (!g || who.size < 2 || this.encs.length) return;
+    const g = this.f.rooms.find((r) => r.id === 'gym'), who = new Set(this.players); if (!g || who.size < 2 || this.encs.length || this.show?.k === 'rite') return;
     const enc: Enc = { id: 'arena', gs: [], who, room: { x: g.x * T, y: g.y * T, w: g.w * T, h: g.h * T }, t: 0, over: 0, won: true, n: who.size, dmgTaken: new Map(), asks: 0, helpUsed: true, foeHelp: true, gravity: 1, used: new Set(), squad: false, duel: false, startHp: 0, hits: {}, dodges: 0, wrong: 0, right: 0, final: 0, pvp: { score: [0, 0], goal, limit, back: new Map() } };
     for (const p of who) { p.ui = undefined; p.ask = undefined; p.st = []; this.place(p, enc); } this.encs.push(enc); this.ev('arena', { s: 'match' }); this.toast(undefined, 'Friendly match: first team to ' + goal + ' points!', 0xffe27a); return enc;
   }

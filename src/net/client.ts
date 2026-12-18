@@ -7,10 +7,7 @@ import type { EntV, View } from './view.ts';
 import { packInput, PORT } from '../../shared/protocol.ts';
 import type { C2S, Mode, RoomPlayer, S2C } from '../../shared/protocol.ts';
 const DELAY = 100;
-export const defaultServer = () => {
-  if (import.meta.env.DEV) return `ws://${location.hostname}:${PORT}`;
-  return 'wss://school-ascension.onrender.com';
-};
+export const defaultServer = () => import.meta.env.DEV ? `ws://${location.hostname}:${PORT}` : 'wss://school-ascension.onrender.com';
 export class NetSession implements Session {
   kind = 'net' as const; prof: Profile; view?: View; evs: Ev[] = []; code = ''; token = ''; pid = ''; mode: Mode; players: RoomPlayer[] = []; host = ''; playing = false; ping = 0; state: 'connecting' | 'on' | 'lost' | 'closed' = 'connecting';
   onSave?: (p: Profile) => void; onRoom?: () => void; onState?: (s: string, m?: string) => void; private ws?: WebSocket; private url: string; private snaps: { at: number; v: View; e: Ev[] }[] = []; private last = ''; private lastAt = 0; private pred?: { x: number; y: number }; private map?: World; private inp?: Input; private tries = 0; private timer = 0; private want?: string;

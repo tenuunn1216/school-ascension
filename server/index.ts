@@ -11,6 +11,7 @@ import type { WebSocket } from 'ws';
 import { World } from '../src/sim/world.ts';
 import type { Ent } from '../src/sim/world.ts';
 import { sanitize } from '../src/sim/profile.ts';
+import { celebrate } from '../src/sim/codes.ts';
 import { packView, eventsFor } from '../src/net/view.ts';
 import type { Cmd, Profile } from '../src/sim/types.ts';
 import { applyInput, CHAT, MAX_PLAYERS, PORT, SNAP_HZ } from '../shared/protocol.ts';
@@ -20,10 +21,14 @@ interface Member { pid: string; token: string; ws?: WebSocket; prof: Profile; fl
 class Room {
   code: string; mode: Mode; worlds = new Map<string, World>(); members = new Map<string, Member>(); host = ''; n = 0; acc = 0; snap = 0; empty = 0;
   constructor(code: string, mode: Mode) { this.code = code; this.mode = mode; }
-  world(id: string) { let w = this.worlds.get(id); if (!w) { w = new World(id); w.onTravel = (p, s) => { const m = this.by(p); if (m) m.travel = s; }; w.onSave = (p) => { const m = this.by(p); if (m) m.dirty = true; }; this.worlds.set(id, w); } return w; }
+  world(id: string) { let w = this.worlds.get(id); if (!w) { w = new World(id); w.onTravel = (p, s) => { const m = this.by(p); if (m) m.travel = s; }; w.onSave = (p) => { const m = this.by(p); if (m) m.dirty = true; }; w.peers = () => [...this.worlds.values()]; w.gather = (p) => this.gather(w!, p); this.worlds.set(id, w); } return w; }
   by(p: Ent) { return p.pid ? this.members.get(p.pid) : undefined; }
-  enter(m: Member, floor: string, at?: [number, number]) { const old = m.ent, w = this.world(floor), hp = old ? old.hp / old.mhp : 1; if (old) this.worlds.get(m.floor)?.removePlayer(m.pid); m.floor = floor; m.ent = w.addPlayer(m.pid, m.prof, at); if (!at) { const x = m.ent.x + randomInt(-60, 61), y = m.ent.y - randomInt(0, 50); if (!w.blocked(x, y, 14)) { m.ent.x = x; m.ent.y = y; } } m.ent.hp = Math.max(1, m.ent.mhp * hp); m.ent.team = this.mode === 'match' ? m.team : 0; if (old) { m.ent.st = old.st; m.ent.deliver = old.deliver; w.uniformCheck(m.ent); } m.dirty = true; }
+  /** The last examination is for the whole room: everyone connected is brought to the student who called it, and sent back afterwards. */
+  gather(w: World, p: Ent) { for (const m of this.members.values()) { const e = m.ent; if (!e || !m.ws || m.floor === w.f.id) continue; const from = { to: m.floor, tx: Math.round(e.x / 32 - 0.5), ty: Math.round(e.y / 32 - 0.5) }; m.travel = undefined; this.enter(m, w.f.id, [p.x / 32 - 0.5, p.y / 32 - 0.5]); m.ent!.from = from; } this.info(); }
+  enter(m: Member, floor: string, at?: [number, number]) { const old = m.ent, w = this.world(floor), hp = old ? old.hp / old.mhp : 1; if (old) this.worlds.get(m.floor)?.removePlayer(m.pid); m.floor = floor; m.ent = w.addPlayer(m.pid, m.prof, at); if (!at) { const x = m.ent.x + randomInt(-60, 61), y = m.ent.y - randomInt(0, 50); if (!w.blocked(x, y, 14)) { m.ent.x = x; m.ent.y = y; } } m.ent.hp = Math.max(1, m.ent.mhp * hp); m.ent.team = this.mode === 'match' ? m.team : 0; if (old) { m.ent.st = old.st; m.ent.deliver = old.deliver; m.ent.data.boon = old.data.boon; w.uniformCheck(m.ent); } const party = !w.show && !w.encs.some((e) => e.fixed) && [...this.worlds.values()].find((q) => q.show?.k === 'party')?.show; if (party) celebrate(w, m.ent, party.t); m.dirty = true; }
   get playing() { return this.mode === 'match' && !!this.worlds.get('B1')?.encs.length; }
+  /** True while the last examination or its ceremony is running anywhere in this room. */
+  get called() { return [...this.worlds.values()].some((w) => w.show?.k === 'rite' || w.encs.some((e) => e.fixed)); }
   info() { const players = [...this.members.values()].map((m) => ({ pid: m.pid, name: m.prof.name, animal: m.prof.animal, lvl: m.prof.lvl, floor: m.floor, team: m.team, on: !!m.ws })); for (const m of this.members.values()) tx(m, { t: 'room', players, host: this.host, playing: this.playing }); }
   drop(m: Member) { this.worlds.get(m.floor)?.removePlayer(m.pid); this.members.delete(m.pid); if (this.host === m.pid) this.host = [...this.members.values()].find((x) => x.ws)?.pid ?? [...this.members.keys()][0] ?? ''; this.info(); }
   step(dt: number) {
@@ -36,11 +41,11 @@ class Room {
 }
 const tx = (m: { ws?: WebSocket }, d: S2C) => { if (m.ws?.readyState === 1) m.ws.send(JSON.stringify(d)); };
 const clean = (x: unknown) => String(x ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
-const CMDS = new Set(['ui', 'answer', 'equip', 'unequip', 'use', 'up', 'talent', 'look', 'buy', 'giveup', 'cls', 'warp']);
+const CMDS = new Set(['ui', 'answer', 'equip', 'unequip', 'use', 'up', 'talent', 'look', 'buy', 'giveup', 'cls', 'warp', 'code', 'title']);
 /** Only known commands with simple values reach the simulation. */
 function safeCmd(c: any): Cmd | undefined {
   if (!c || typeof c !== 'object' || !CMDS.has(c.c)) return; const str = (v: unknown) => (typeof v === 'string' ? v.slice(0, 40) : '');
-  switch (c.c) { case 'ui': return { c: 'ui', v: typeof c.v === 'string' ? c.v.slice(0, 400) : Array.isArray(c.v) ? c.v.slice(0, 12).map((n: unknown) => Number(n) | 0) : Number(c.v) | 0 }; case 'answer': return { c: 'answer', id: Number(c.id) | 0, i: Number(c.i) | 0 }; case 'look': return { c: 'look', look: { outfit: str(c.look?.outfit) || undefined, shoes: str(c.look?.shoes) || undefined, hat: str(c.look?.hat) || undefined, scarf: str(c.look?.scarf) || undefined } }; case 'unequip': return { c: 'unequip', slot: str(c.slot) as any }; case 'up': return ['basic', 'q', 'e', 'r'].includes(c.k) ? { c: 'up', k: c.k } : undefined; case 'giveup': return { c: 'giveup' }; case 'warp': return { c: 'warp', floor: str(c.floor) }; default: return Object.hasOwn(c, 'id') ? ({ c: c.c, id: str(c.id) } as Cmd) : undefined; }
+  switch (c.c) { case 'ui': return { c: 'ui', v: typeof c.v === 'string' ? c.v.slice(0, 400) : Array.isArray(c.v) ? c.v.slice(0, 12).map((n: unknown) => Number(n) | 0) : Number(c.v) | 0 }; case 'answer': return { c: 'answer', id: Number(c.id) | 0, i: Number(c.i) | 0 }; case 'look': return { c: 'look', look: { outfit: str(c.look?.outfit) || undefined, shoes: str(c.look?.shoes) || undefined, hat: str(c.look?.hat) || undefined, scarf: str(c.look?.scarf) || undefined } }; case 'unequip': return { c: 'unequip', slot: str(c.slot) as any }; case 'up': return ['basic', 'q', 'e', 'r'].includes(c.k) ? { c: 'up', k: c.k } : undefined; case 'giveup': return { c: 'giveup' }; case 'warp': return { c: 'warp', floor: str(c.floor) }; case 'code': return { c: 'code', s: str(c.s) }; default: return Object.hasOwn(c, 'id') ? ({ c: c.c, id: str(c.id) } as Cmd) : undefined; }
 }
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.woff': 'font/woff', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
 
@@ -63,8 +68,8 @@ export function startServer(port = PORT, host?: string) {
       if (!room || me.ws !== ws || ++me.msgs > 150) return; const w = room.worlds.get(me.floor);
       switch (d.t) {
         case 'i': if (me.ent?.inp) applyInput(me.ent.inp, d.i); break; case 'c': { const c = safeCmd(d.c); if (c && me.ent && w) w.command(me.ent, c); break; } case 'p': tx(me, { t: 'p', n: Number(d.n) || 0 }); break;
-        case 'say': if (w && me.ent && CHAT[d.n | 0] && Date.now() - me.chatAt > 900) { me.chatAt = Date.now(); w.say(me.ent, CHAT[d.n | 0]); } break; case 'team': if (room.mode === 'match' && !room.playing && me.ent) { me.team = me.team ? 0 : 1; me.ent.team = me.team; room.info(); } break;
-        case 'start': if (room.mode === 'match' && me.pid === room.host && !room.playing) { const b = room.world('B1'); if (!b.beginPvp()) tx(me, { t: 'err', m: 'Both teams need at least one student.' }); else room.info(); } break;
+        case 'say': if (w && me.ent && CHAT[d.n | 0] && Date.now() - me.chatAt > 900) { me.chatAt = Date.now(); w.say(me.ent, CHAT[d.n | 0]); } break; case 'team': if (room.mode === 'match' && !room.playing && me.ent && !w?.encOf(me.ent)) { me.team = me.team ? 0 : 1; me.ent.team = me.team; room.info(); } break;
+        case 'start': if (room.mode === 'match' && me.pid === room.host && !room.playing && !room.called) { const b = room.world('B1'); if (!b.beginPvp()) tx(me, { t: 'err', m: 'Both teams need at least one student.' }); else room.info(); } break;
       }
     });
     ws.on('close', () => { clearTimeout(late); if (me && me.ws === ws) { me.ws = undefined; me.left = 0; if (me.ent?.inp) Object.assign(me.ent.inp, { mx: 0, my: 0, basic: false, run: false, interact: false }); room?.info(); } }); ws.on('error', () => ws.close());

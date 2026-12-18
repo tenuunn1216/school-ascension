@@ -10,7 +10,7 @@ const SLOTS = ['basic', 's1', 's2', 'ult', 'xtra'] as const;
 export function think(w: World, g: Ent, dt: number) {
   if (g.kind === 'add') return addBrain(w, g, dt);
   const enc = g.enc, d = g.def; if (!enc || !d || enc.over || g.hitstop > 0) return;
-  for (const k in g.cd) if (g.cd[k] > 0) g.cd[k] -= dt * (w.has(g, 'cdUp') ? 0.7 : 1) * (enc.n > 4 ? 1.15 : 1) * (1 + (lead(w, g)?.prof?.ngp ?? 0) * 0.08);
+  for (const k in g.cd) if (g.cd[k] > 0) g.cd[k] -= dt * (w.has(g, 'cdUp') ? 0.7 : 1) * (enc.n > 4 ? 1.15 : 1) * (1 + (enc.fixed ? 0 : lead(w, g)?.prof?.ngp ?? 0) * 0.08);
   if (w.has(g, 'stun')) { if (g.anim !== 'hurt') w.play(g, 'hurt', 0.4); return; }
   const c = new Cast(w, g, enc); d.hooks?.tick?.(c, dt); if (!enc.who.size) return;
   g.stT -= dt; g.data.react = (g.data.react ?? 0) - dt; g.data.look = (g.data.look ?? 0) - dt;
@@ -42,7 +42,7 @@ export function think(w: World, g: Ent, dt: number) {
 }
 const lead = (_w: World, g: Ent) => [...(g.enc?.who ?? [])][0];
 export function cast(w: World, g: Ent, ab: Ability, k: string) {
-  const enc = g.enc!, c = new Cast(w, g, enc), diff = lead(w, g)?.prof?.diff ?? 'normal', haste = (diff === 'master' ? 0.74 : diff === 'story' ? 1.3 : 1) * (g.data.haste ? 1 - g.data.haste : 1); g.state = 'cast'; g.data.castT = 0; g.lastAb = k; g.cd[k] = ab.cd * haste * (0.9 + w.rnd() * 0.2); c.look(); w.play(g, k === 'xtra' ? 's1' : k, k === 'ult' ? 0.9 : 0.5);
+  const enc = g.enc!, c = new Cast(w, g, enc), diff = enc.fixed ? 'normal' : lead(w, g)?.prof?.diff ?? 'normal', haste = (diff === 'master' ? 0.74 : diff === 'story' ? 1.3 : 1) * (g.data.haste ? 1 - g.data.haste : 1); g.state = 'cast'; g.data.castT = 0; g.lastAb = k; g.cd[k] = ab.cd * haste * (0.9 + w.rnd() * 0.2); c.look(); w.play(g, k === 'xtra' ? 's1' : k, k === 'ult' ? 0.9 : 0.5);
   if (k !== 'basic') w.ev('ability', { id: g.id, s: ab.name, x: g.x, y: g.y, v: k === 'ult' ? 2 : 1 });
   w.run(g, (function* () { yield* ab.run(c); if (g.state === 'cast') { g.state = 'recover'; g.stT = (ab.rest ?? (k === 'ult' ? 1.7 : k === 'basic' ? 0.35 : 0.7)) * haste; } })(), enc);
 }

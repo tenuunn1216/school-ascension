@@ -6,6 +6,7 @@ import { BOONS } from '../data/boons.ts';
 import { BY_ID } from '../data/questions.ts';
 import { ANIMAL_IDS, OUTFITS, SHOES, HATS, SCARVES } from '../art/animals.ts';
 import type { AnimalId } from '../art/animals.ts';
+import { TITLES } from '../data/titles.ts';
 import type { ClassId, Difficulty, GradeReport, Profile, Stats } from './types.ts';
 
 export const ZERO: Stats = { hp: 0, ep: 0, atk: 0, know: 0, def: 0, mres: 0, spd: 0, aspd: 0, crit: 0, critD: 0, focus: 0, sta: 0, cdr: 0, sres: 0, elemRes: 0, hpP: 0, atkP: 0, knowP: 0, defP: 0, mresP: 0, spdP: 0, focusP: 0, epRegenP: 0, staRegenP: 0, shieldP: 0, xpP: 0, coinP: 0 };
@@ -57,7 +58,7 @@ export function grade(p: Profile): GradeReport {
 }
 /** Start again with everything learned kept, and guardians that have learned new combinations. */
 export function newGamePlus(p: Profile): Profile {
-  return { ...structuredClone(p), ngp: p.ngp + 1, done: {}, tasks: {}, flags: {}, uniform: false, floor: 'OUT', x: 0, y: 0, help: 0, grade: undefined, crown: undefined, edu: {}, decisions: [0, 0], lore: [], rep: { erhme: 0, buyka: 0, sarnai: 0, cooks: 0, cleaner: 0 } };
+  return { ...structuredClone(p), ngp: p.ngp + 1, done: {}, tasks: {}, flags: Object.fromEntries(['ivy', 'prestige', 'party'].filter((k) => p.flags[k]).map((k) => [k, p.flags[k]])), uniform: false, floor: 'OUT', x: 0, y: 0, help: 0, grade: undefined, crown: undefined, edu: {}, decisions: [0, 0], lore: [], rep: { erhme: 0, buyka: 0, sarnai: 0, cooks: 0, cleaner: 0 } };
 }
 /** Never trust a profile from the network: clamp and rebuild it field by field. */
 export function sanitize(x: unknown): Profile {
@@ -80,6 +81,7 @@ export function sanitize(x: unknown): Profile {
   p.floor = o.floor in FLOORS ? o.floor : 'F1'; p.x = num(o.x, 0, 4000, 0); p.y = num(o.y, 0, 4000, 0); if (p.done.urnukh?.wins) p.grade = grade(p); if (typeof o.crown === 'string') p.crown = o.crown.slice(0, 40);
   p.boons = strs(o.boons).filter((b, i, a) => b in BOONS && a.indexOf(b) === i); p.lore = strs(o.lore).filter((b) => /^[\w]{1,24}$/.test(b));
   for (const [k, v] of Object.entries(o.q?.seen ?? {})) if (BY_ID.has(k) && Array.isArray(v)) p.q.seen[k] = [num(v[0], 0, 999), num(v[1], 0, 999), num(v[2], 0, 1e6)]; p.q.n = num(o.q?.n, 0, 1e6);
+  if (typeof o.title === 'string' && Object.hasOwn(TITLES, o.title) && TITLES[o.title].ok(p)) p.title = o.title;
   return p;
 }
 export { SHOP };

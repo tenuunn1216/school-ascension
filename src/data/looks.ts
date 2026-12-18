@@ -32,5 +32,6 @@ export const LOOKS: Record<string, HumanLook> = {
   cookA: L('huge', S2, 'short', BLK, 'apron', 0xb84a3c, 0xe9b93c, 'pants', 0x3a3a48, 'ladle', { atk: 'throw', hat: 'chef' }),
   cookB: L('short', S1, 'bun', BRN, 'apron', 0x58a850, 0xe07a2c, 'long', 0x4a6a4a, 'pot', { atk: 'throw', hat: 'chef' }),
   nomluun: L('slim', S1, 'bob', BLK, 'scrubs', 0x58c0b0, 0xf4f4f4, 'pants', 0x3a9a90, 'cross', { hat: 'nurse' }),
+  examiner: L('tall', 0xe8dcf4, 'long', 0xf4f0ff, 'robe', 0x1c1438, 0xffd04a, 'long', 0x120c26, 'quill', { atk: 'cast', hat: 'mortar', glasses: 0xffd04a }),
   urnukh: L('huge', S2, 'slick', 0x5a5a68, 'cape', 0x221c34, 0xb8862c, 'pants', 0x1a1628, 'seal', { atk: 'strike', beard: true }),
 };
